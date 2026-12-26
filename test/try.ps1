@@ -48,6 +48,7 @@ function S { Get-Content $dir\settings.txt | Select-String '^(reuse|music)=' | %
 "open at start $(Vis)"; Tap 'Sunday' 'Settings'; Start-Sleep 1; Shot 'G2'; "open after click $(Vis)"; S
 Tap 'Sunday' 'Music bar'; Tap 'Sunday' "Use what's already open"; Tap 'Sunday' 'Start with Windows'; Start-Sleep 1; Shot 'G3'; S; "starts with Windows $([bool](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).PSObject.Properties.Where({$_.Name -match 'OneTap|Sunday'}))"
 $r = Box 'Sunday' 'Set up my screen'; Mouse ($r.X-60) ($r.Y+20); Down; Up; Start-Sleep 1; "open after click outside $(Vis)"
-1..6 | % { if ($_ -eq 3) { Start-Sleep 1; Shot 'G5' }; Tap 'Sunday' 'Settings'; $seen=Vis; Key 0x1B; Start-Sleep 1; "round $_ : opened $seen, after Esc $(Vis)" }; Shot 'G4'; Tap 'Sunday' 'Settings'; Mouse 1010 600; Down; Up; Start-Sleep 1; "open after leaving Sunday $(Vis)"
+Tap 'Sunday' 'Settings'; Shot 'H1'; Key 0x1B; Start-Sleep 1; Shot 'H2'; $r=Box 'Sunday' 'Settings'; "gear at $r"; Mouse ($r.X+$r.Width/2) ($r.Y+$r.Height/2); Down; Up; Start-Sleep 1; Shot 'H3'; Key 0x1B; Start-Sleep 1; Shot 'H4'
+Tap 'Sunday' 'Settings'; Key 0x1B; Start-Sleep 1; Mouse 400 400; Start-Sleep 1; Tap 'Sunday' 'Settings'; "moved away first: opened $(Vis)"; Key 0x1B; Start-Sleep 1; Shot 'G4'; Tap 'Sunday' 'Settings'; Mouse 1010 600; Down; Up; Start-Sleep 1; "open after leaving Sunday $(Vis)"
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; "running $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null
