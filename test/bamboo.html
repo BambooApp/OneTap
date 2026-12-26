@@ -4,4 +4,5 @@
 addEventListener("paste", (e) => { const d = e.clipboardData, items = [...d.items].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter(Boolean), all = items.length ? items : [...d.files]; const words = (d.getData("text/plain") || "").trim();
   const s = "files: " + all.map((f) => f.type + " " + f.name + " " + f.size).join("; ") + " words: " + words.length; document.getElementById("got").textContent = s; fetch("/got?" + encodeURIComponent(s));
   for (const f of all) if (f.type.startsWith("image/")) { const i = new Image(); i.src = URL.createObjectURL(f); i.style.maxHeight = "260px"; document.body.append(i); } });
+document.getElementById("cin").addEventListener("keydown", (e) => { if (e.key !== "Enter" || e.shiftKey) return; e.preventDefault(); const m = "sent: " + e.target.value; fetch("/sent?" + encodeURIComponent(m)); const d = document.createElement("div"); d.textContent = m; document.body.append(d); e.target.value = ""; });
 </script>

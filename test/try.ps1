@@ -1,7 +1,6 @@
-param($mode)
 $ErrorActionPreference = 'Continue'
 $out = "$PWD\out"; New-Item -ItemType Directory -Force $out | Out-Null
-Start-Transcript "$out\log-$mode.txt" | Out-Null
+Start-Transcript "$out\log.txt" | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 Add-Type @'
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
@@ -37,21 +36,24 @@ function Combo($k) { [U]::keybd_event(0x11,0,0,[UIntPtr]::Zero); [U]::keybd_even
 New-Item -Force 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' | Out-Null; Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' HideFirstRunExperience 1 -Type DWord
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
 
-
 "=== 0"
-Invoke-WebRequest 'https://download.scdn.co/SpotifyFullSetupX64.exe' -OutFile sp.exe -UseBasicParsing; "installer $((Get-Item sp.exe).Length)"
-Start-Process .\sp.exe -ArgumentList '/extract',"$env:APPDATA\Spotify" -Wait; "spotify there: $(Test-Path $env:APPDATA\Spotify\Spotify.exe)"
-Start-Process $chrome '--no-first-run --no-default-browser-check --disable-search-engine-choice-screen --new-window https://appbamboo.co'; Start-Sleep 6
-
-function Go($r) { @('tray=1','reuse=1','at=0','setup=Work','count=4',"split=0.5|0.5|$r","slot0=notepad`t0`t","slot1=spotify`t0`t","slot2=web`t0`thttps://appbamboo.co/","slot3=app`t0`t$env:WINDIR\System32\charmap.exe") | Set-Content $dir\settings.txt
-  Get-Process OneTap -ErrorAction SilentlyContinue | Stop-Process; Start-Sleep 1; Start-Process $exe '--go' }
-
-function Info { [U]::List() -split "`n" | Select-String 'Spotify|Bamboo'; Get-Content $log | Select-String 'zoom|wants'; Get-Content "$dir\spotify-zoom.txt" }
-Go 0.6; Start-Sleep 24; 'fresh, 60 percent (432 tall):'; Info; Shot 'Y1'
-Go 0.366; Start-Sleep 9; 'open, 37 percent (263 tall):'; Info; Shot 'Y2'
-Get-Process Spotify | Stop-Process -Force; Start-Sleep 3
-Go 0.4; Start-Sleep 24; 'closed first, 40 percent (288 tall):'; Info; Shot 'Y3'
-Go 0.4; Start-Sleep 8; 'again:'; Info
-Go 0.7; Start-Sleep 9; 'same one, now 70 percent:'; Info; Shot 'Y4'
-if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }
+New-Item -ItemType Directory -Force test\site | Out-Null; Copy-Item test\bamboo.html test\site\index.html; Copy-Item test\song.html test\site\song.html; Copy-Item icon.png test\site\
+$n=48000*40; $ms=New-Object IO.MemoryStream; $bw=New-Object IO.BinaryWriter $ms; $e=[Text.Encoding]::ASCII; $bw.Write($e.GetBytes('RIFF')); $bw.Write([int](36+$n)); $bw.Write($e.GetBytes('WAVEfmt ')); $bw.Write(16); $bw.Write([int16]1); $bw.Write([int16]1); $bw.Write(24000); $bw.Write(48000); $bw.Write([int16]2); $bw.Write([int16]16); $bw.Write($e.GetBytes('data')); $bw.Write([int]$n); $one=New-Object byte[] 4800; for($i=0;$i -lt 2400;$i++){ $v=[int16](6000*[math]::Sin(2*[math]::PI*440*$i/24000)); [BitConverter]::GetBytes($v).CopyTo($one,$i*2) }; for($i=0;$i -lt $n/4800;$i++){ $bw.Write($one) }; [IO.File]::WriteAllBytes("$PWD\test\site\song.wav",$ms.ToArray())
+$srv = Start-Process python -PassThru -WindowStyle Hidden -RedirectStandardError "$out\server.log" -ArgumentList '-m','http.server','8123','--bind','127.0.0.1','--directory','test\site'
+Set-Content $dir\settings.txt 'tray=1'; Start-Process $exe '--tray'; Start-Sleep 6; Start-Process $exe; Start-Sleep 3; Shot 'A0'; Combo 0x31; Start-Sleep 1
+Start-Process $chrome '--no-first-run --no-default-browser-check --disable-search-engine-choice-screen --autoplay-policy=no-user-gesture-required --window-position=200,20 --window-size=800,600 --new-window http://127.0.0.1:8123/song.html'; Start-Sleep 12; Shot 'M1'
+'music buttons:'; Tap 'Music' 'Next'; Tap 'Music' 'Pause'; Start-Sleep 2; Shot 'M2'; Tap 'Music' 'Back'; Tap 'Music' 'Play'; Start-Sleep 1
+$r = Box 'Music' 'Next'; if ($r) { Drag ($r.X-150) ($r.Y+15) 400 60; Start-Sleep 1; Shot 'M3' }
+# copied things
+Set-Content "$HOME\Desktop\My notes.txt" ''; Start-Process notepad "`"$HOME\Desktop\My notes.txt`""; Start-Sleep 3
+Set-Clipboard 'first words I copied'; Start-Sleep 1; Set-Clipboard 'https://appbamboo.co'; Start-Sleep 1; [Windows.Forms.Clipboard]::SetImage([Drawing.Image]::FromFile("$PWD\icon.png")); Start-Sleep 1
+$do = New-Object Windows.Forms.DataObject; $do.SetText('SECRET password'); $do.SetData('ExcludeClipboardContentFromMonitorProcessing', $true); [Windows.Forms.Clipboard]::SetDataObject($do,$true); Start-Sleep 1
+Set-Clipboard 'the last thing'; Start-Sleep 1
+(New-Object -ComObject WScript.Shell).AppActivate('My notes') | Out-Null; Start-Sleep 1; Combo 0x56; Start-Sleep 2; Shot 'C1'
+[Windows.Forms.SendKeys]::SendWait('first'); Start-Sleep 1; Shot 'C2'; Key 0x0D; Start-Sleep 2; Shot 'C3'; "clipboard now: $(Get-Clipboard)"; "saved files: $((Get-ChildItem $dir\copied).Count), readable: $((Get-ChildItem $dir\copied | Select-String 'first words').Count)"
+# ask Bamboo, plain then with a picture
+Combo 0x42; Start-Sleep 2; [Windows.Forms.SendKeys]::SendWait('What is a good pasta for tonight?'); Start-Sleep 1; Shot 'B1'; Key 0x0D; Start-Sleep 12; Shot 'B2'; "clipboard after: $(Get-Clipboard)"
+[Windows.Forms.Clipboard]::SetImage([Drawing.Image]::FromFile("$PWD\icon.png")); Start-Sleep 1; Combo 0x42; Start-Sleep 2; Tap 'Ask Bamboo' 'Add the picture you copied'; [Windows.Forms.SendKeys]::SendWait('what is this'); Start-Sleep 1; Shot 'B3'; Key 0x0D; Start-Sleep 9; Shot 'B4'
+'server heard:'; Get-Content "$out\server.log" | Select-String 'got|sent|did' | % { ($_ -split 'GET ')[1] }
+if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; "running: $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null

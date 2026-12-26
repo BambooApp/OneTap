@@ -1,0 +1,4 @@
+<!doctype html><title>Song</title><body style="background:#222;color:#fff;font:24px sans-serif"><h2 id="s">song</h2><audio id="a" src="song.wav" loop autoplay controls></audio><script>
+const m = navigator.mediaSession, a = document.getElementById("a"); m.metadata = new MediaMetadata({ title: "A Very Long Song Name To Test It", artist: "The Test Band", artwork: [{ src: "icon.png", sizes: "256x256", type: "image/png" }] });
+for (const k of ["play", "pause", "nexttrack", "previoustrack"]) m.setActionHandler(k, () => { fetch("/did?" + k); if (k === "play") a.play(); if (k === "pause") a.pause(); }); a.play().catch((e) => document.getElementById("s").textContent = e);
+</script>

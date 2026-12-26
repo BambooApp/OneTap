@@ -19,7 +19,16 @@ namespace OneTap {
         [DllImport("user32")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
 
-        /// True when the picture is in the chat.
+        /// Your words (and maybe a picture), typed into the chat and sent.
+        public static async Task<bool> Say(System.Windows.Threading.Dispatcher ui, string words, Clips.Clip pic, Action found) {
+            void Put(Clips.Clip c) => ui.Invoke(() => Clips.Put(c)); var text = new Clips.Clip { Kind = 't', Text = words };
+            Put(pic ?? text); ready = found; bool ok; try { ok = await Send(); } finally { ready = null; } if (!ok) return false; var h = GetForegroundWindow();
+            if (pic != null) { await Task.Delay(1500); if (words != "") { Put(text); await Task.Delay(80); if (GetForegroundWindow() != h) return false; OneTap.Paste.Ctrl(0x56); } } // the picture settles first
+            await Task.Delay(450); if (GetForegroundWindow() != h) return false; OneTap.Paste.Tap(0x0D); await Task.Delay(250); return true;
+        }
+        static Action ready;
+
+        /// True when what was copied is in the chat.
         public static Task<bool> Send() => Task.Run(() => {
             try {
                 var open = Native.AppWindows().Where(Tabs.IsBrowser).ToList(); var known = IntPtr.Zero;
@@ -44,7 +53,7 @@ namespace OneTap {
                 if (box == null) Thread.Sleep(100);
             } while (box == null && t.ElapsedMilliseconds < wait);
             if (box == null || !Tabs.Shows(h, Site)) return false;
-            Thread.Sleep(350); if (Native.IsIconic(h)) Native.ShowWindowAsync(h, 9);
+            Thread.Sleep(350); ready?.Invoke(); if (Native.IsIconic(h)) Native.ShowWindowAsync(h, 9);
             SetForegroundWindow(h); try { box.SetFocus(); } catch (InvalidOperationException) { }
             for (int i = 0; i < 15 && GetForegroundWindow() != h; i++) Thread.Sleep(60);
             if (GetForegroundWindow() != h) return false; // never paste into some other program

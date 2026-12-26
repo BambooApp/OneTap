@@ -49,7 +49,8 @@ namespace OneTap {
         public string Screen { get => Now.Screen; set => Now.Screen = value; }
         public bool Shown(int i) => i < Count;
         public bool Active(int i) => i < Count && Slots[i].Kind != "none";
-        public bool ToldAboutTray, Reuse = true;
+        public bool ToldAboutTray, Reuse = true, Music = true;
+        public string MusicAt = "";
         public string LastVersion = "";
 
         public static Config Load() {
@@ -68,6 +69,8 @@ namespace OneTap {
                         double D(string t) => double.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double d) ? Math.Max(.2, Math.Min(.8, d)) : .5;
                         if (p.Length == 3) { u.X = D(p[0]); u.L = D(p[1]); u.R = D(p[2]); }
                     }
+                    else if (k == "music") c.Music = v == "1";
+                    else if (k == "musicat") c.MusicAt = v;
                     else if (k == "reuse") c.Reuse = v == "1";
                     else if (k == "tray") c.ToldAboutTray = v == "1";
                     else if (k.StartsWith("slot")) {
@@ -83,7 +86,7 @@ namespace OneTap {
         public void Save() {
             try {
                 Directory.CreateDirectory(Dir);
-                var l = new List<string> { "tray=" + (ToldAboutTray ? "1" : "0"), "reuse=" + (Reuse ? "1" : "0"), "version=" + LastVersion, "at=" + At };
+                var l = new List<string> { "tray=" + (ToldAboutTray ? "1" : "0"), "reuse=" + (Reuse ? "1" : "0"), "version=" + LastVersion, "at=" + At, "music=" + (Music ? "1" : "0"), "musicat=" + MusicAt };
                 foreach (var u in Setups) {
                     l.Add("setup=" + u.Name); l.Add("screen=" + u.Screen); l.Add("count=" + u.Count);
                     l.Add(FormattableString.Invariant($"split={u.X:0.###}|{u.L:0.###}|{u.R:0.###}"));
