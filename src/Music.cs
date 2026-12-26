@@ -26,7 +26,7 @@ namespace OneTap {
         [DllImport("user32")] static extern int SetWindowLongW(IntPtr h, int i, int v);
         [DllImport("user32")] static extern IntPtr GetForegroundWindow();
 
-        readonly Window w; readonly IntPtr hwnd; readonly Config cfg; readonly DispatcherTimer tick; readonly Action off; readonly StackPanel box;
+        readonly Window w; readonly IntPtr hwnd; readonly Config cfg; readonly DispatcherTimer tick; readonly Action off; readonly StackPanel box; readonly Button hide; readonly FrameworkElement big, small;
         readonly List<Row> rows = new List<Row>(); GlobalSystemMediaTransportControlsSessionManager all; bool looking, placed, moving, told;
 
         /// One thing that plays: its picture, its name, its own three buttons.
@@ -39,24 +39,42 @@ namespace OneTap {
             cfg = c; off = turnedOff;
             using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("music.xaml")) w = (Window)XamlReader.Load(s);
             Look.Apply(w); hwnd = new WindowInteropHelper(w).EnsureHandle(); SetWindowLongW(hwnd, -20, GetWindowLongW(hwnd, -20) | 0x08000080); // never takes the keyboard, not in Alt+Tab
-            box = (StackPanel)w.FindName("Rows"); w.SizeChanged += (_, e) => { if (placed && e.PreviousSize.Height > 0) w.Dispatcher.BeginInvoke((Action)Grown, DispatcherPriority.ContextIdle); }; // once Windows has the new size
+            box = (StackPanel)w.FindName("Rows"); hide = (Button)w.FindName("Off"); big = (FrameworkElement)w.FindName("Big"); small = (FrameworkElement)w.FindName("Small");
+            hide.Click += (_, __) => Fold(true); Movable(small, () => Fold(false)); Shape();
+            // The X is there only while the mouse is.
+            w.MouseEnter += (_, __) => { hide.IsHitTestVisible = true; hide.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(120))); };
+            w.MouseLeave += (_, __) => { hide.IsHitTestVisible = false; hide.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(250)) { BeginTime = TimeSpan.FromMilliseconds(350) }); };
+            hide.IsHitTestVisible = false; w.SizeChanged += (_, e) => { if (placed && e.PreviousSize.Height > 0) w.Dispatcher.BeginInvoke((Action)Grown, DispatcherPriority.ContextIdle); }; // once Windows has the new size
             tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) }; tick.Tick += (_, __) => Update();
         }
 
         Row Make(string app) {
             var o = new Row { App = app }; using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("musicrow.xaml")) o.View = (FrameworkElement)XamlReader.Load(s);
             Press(o, "Prev", s => s.TrySkipPreviousAsync()); Press(o, "Play", s => s.TryTogglePlayPauseAsync()); Press(o, "Next", s => s.TrySkipNextAsync());
-            o.F<Button>("Off").Click += (_, __) => { cfg.Music = false; cfg.Save(); Hide(); off(); };
-            var grab = o.F<Border>("Grab"); System.Drawing.Point from = default; RECT start = default; bool held = false;
+            Movable(o.F<Border>("Grab"), () => OpenPlayer(o)); return o;
+        }
+
+        /// Drag to move, or a plain click.
+        void Movable(FrameworkElement grab, Action click) {
+            System.Drawing.Point from = default; RECT start = default; bool held = false;
             grab.MouseLeftButtonDown += (_, e) => { from = System.Windows.Forms.Cursor.Position; Native.GetWindowRect(hwnd, out start); held = true; moving = false; grab.CaptureMouse(); e.Handled = true; };
             grab.MouseMove += (_, __) => {
                 if (!held) return; var p = System.Windows.Forms.Cursor.Position; int dx = p.X - from.X, dy = p.Y - from.Y;
                 if (moving || Math.Abs(dx) + Math.Abs(dy) > 5) { moving = true; Native.SetWindowPos(hwnd, IntPtr.Zero, start.L + dx, start.T + dy, 0, 0, 0x15); }
             };
-            grab.MouseLeftButtonUp += (_, __) => { if (!held) return; held = false; grab.ReleaseMouseCapture(); if (moving) { moving = false; Dropped(); } else OpenPlayer(o); };
+            grab.MouseLeftButtonUp += (_, __) => { if (!held) return; held = false; grab.ReleaseMouseCapture(); if (moving) { moving = false; Dropped(); } else click(); };
             grab.LostMouseCapture += (_, __) => { if (held) { held = false; if (moving) { moving = false; Dropped(); } } };
-            return o;
         }
+
+        void Shape() { big.Visibility = cfg.MusicSmall ? Visibility.Collapsed : Visibility.Visible; small.Visibility = cfg.MusicSmall ? Visibility.Visible : Visibility.Collapsed; }
+        /// The bar becomes a small round button where it was, and back.
+        void Fold(bool on) {
+            if (cfg.MusicSmall == on) return; cfg.MusicSmall = on; keep = true; Shape(); cfg.Save();
+            if (SystemParameters.ClientAreaAnimation) (on ? small : big).BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)));
+        }
+        bool keep;
+        /// Ctrl + Alt + M
+        public void Flip() { if (!cfg.Music) { cfg.Music = true; cfg.MusicSmall = false; Shape(); cfg.Save(); off(); Start(); Update(); } else Fold(!cfg.MusicSmall); }
 
         public void Start() => tick.Start(); // the first look comes once the app is up
         public void Stop() { tick.Stop(); Hide(); }
@@ -89,10 +107,10 @@ namespace OneTap {
                 var show = rows.OrderBy(o => Spot(o.App) ? 0 : 1).Take(3).Select(o => o.View).ToList();
                 if (!show.SequenceEqual(box.Children.Cast<FrameworkElement>())) {
                     var fresh = show.Where(v => !box.Children.Contains(v)).ToList(); box.Children.Clear(); foreach (var v in show) box.Children.Add(v);
-                    for (int i = 0; i < show.Count; i++) ((UIElement)show[i].FindName("Off")).Visibility = i == 0 ? Visibility.Visible : Visibility.Hidden; // one way to close it, not three
                     if (SystemParameters.ClientAreaAnimation && w.IsVisible) foreach (var v in fresh) v.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)));
                 }
                 if (show.Count == 0) { Hide(); return; }
+                var first = rows.OrderByDescending(o => Plays(o.At)).ThenBy(o => Spot(o.App) ? 0 : 1).First(); ((Image)w.FindName("SmallArt")).Source = first.F<Image>("Art").Source; ((UIElement)w.FindName("Ring")).Opacity = any ? 1 : 0;
                 if (!cfg.Music || Covered()) Hide(); else if (!w.IsVisible) Appear();
             } catch (Exception e) { if (!told) { told = true; Config.Log(e); } all = null; try { Hide(); } catch (InvalidOperationException) { } }
             finally { looking = false; }
@@ -119,7 +137,9 @@ namespace OneTap {
         /// Another row came or went: near the bottom it grows upward, so it never leaves the screen.
         void Grown() {
             Native.GetWindowRect(hwnd, out var r); var s = Native.Screens().OrderBy(q => Math.Abs((q.Work.L + q.Work.R) / 2 - (r.L + r.R) / 2)).First().Work; bool low = seat.B > 0 && (seat.T + seat.B) / 2 > (s.T + s.B) / 2;
-            int y = Math.Max(s.T, Math.Min(low ? seat.B - r.H : r.T, s.B - r.H)); Native.SetWindowPos(hwnd, IntPtr.Zero, r.L, y, 0, 0, 0x15); Native.GetWindowRect(hwnd, out seat);
+            int y = Math.Max(s.T, Math.Min(low ? seat.B - r.H : r.T, s.B - r.H)); int x = seat.B > 0 && (seat.L + seat.R) / 2 > (s.L + s.R) / 2 ? seat.R - r.W : seat.B > 0 ? seat.L : r.L; // on the right side it stays against the right
+            x = Math.Max(s.L, Math.Min(x, s.R - r.W)); Native.SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, 0x15); Native.GetWindowRect(hwnd, out seat);
+            if (keep) { keep = false; cfg.MusicAt = x + "," + y; cfg.Save(); }
         }
         RECT seat;
 
