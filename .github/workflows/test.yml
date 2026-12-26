@@ -8,6 +8,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
+      - run: dotnet build -c Release -p:Version=9.1.0 -p:TestFeed=1 -o next
+      - run: Remove-Item -Recurse -Force obj
       - run: dotnet build -c Release -p:Version=9.0.0 -p:TestFeed=1
       - uses: LABSN/sound-ci-helpers@v1
       - run: powershell -ExecutionPolicy Bypass -File test/try.ps1 keys

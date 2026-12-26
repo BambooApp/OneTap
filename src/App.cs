@@ -163,8 +163,8 @@ namespace OneTap {
                 // every 5 minutes, and whenever the window is opened
                 while (DateTime.UtcNow - lastCheck < TimeSpan.FromMinutes(5) && !(look && DateTime.UtcNow - lastCheck > TimeSpan.FromSeconds(20))) await Task.Delay(500);
             }
-            // Switch straight away, unless something is in the middle of happening.
-            while (busy || dragging || Shot.Active || Recorder.Active || Draw.Active || Ask.Active || clips.Open || todo.Busy || F<Grid>("Picker").IsVisible || F<Grid>("Namer").IsVisible) await Task.Delay(300);
+            // Switch straight away, unless something is in the middle of happening. A picker left open behind other apps is not.
+            while (busy || dragging || Shot.Active || Recorder.Active || Draw.Active || Ask.Active || clips.Open || todo.Busy || Native.ProcOf(Paste.Front()).StartsWith("onetap") && (F<Grid>("Picker").IsVisible || F<Grid>("Namer").IsVisible)) await Task.Delay(300);
             if (w.IsVisible && w.WindowState == WindowState.Normal) {
                 Say("Updating to version " + Updater.Nice(ready) + "\u2026"); await Task.Delay(700);
                 Native.GetWindowRect(hwnd, out var r); Again = "--updated --at=" + r.L + "," + r.T;
