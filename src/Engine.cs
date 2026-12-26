@@ -13,7 +13,7 @@ using Microsoft.Win32;
 namespace OneTap {
     /// Opens the three apps and puts each one in its place.
     public class Engine {
-        class Plan { public string Proc; public string File, Args = ""; public bool Shell; public Func<IntPtr, bool> Reuse; public bool AnyNew, OnlyOne; public Func<IntPtr, bool> Named; public string Host; public Func<string, bool> Likely; }
+        class Plan { public string Proc; public string File, Args = ""; public bool Shell; public Func<IntPtr, bool> Reuse; public bool AnyNew, OnlyOne; public Func<IntPtr, bool> Named; public string Host, Key, Also; public Func<string, bool> Likely; public Func<IntPtr, bool> Owns; public bool Is(IntPtr h) { string p = Native.ProcOf(h); return p != "" && (p == Proc || p == Also) || Owns != null && Owns(h); } }
 
         readonly HashSet<IntPtr> claimed = new HashSet<IntPtr>();
         readonly ConcurrentDictionary<string, object> locks = new ConcurrentDictionary<string, object>();
@@ -37,7 +37,7 @@ namespace OneTap {
             var rects = Layout(n, area, sx, sl, sr);
             Undo.Look();
             var wins = new IntPtr[4]; var on = Enumerable.Range(0, 4).Where(cfg.Active).ToArray();
-            var plans = cfg.Slots.Select((s, i) => { try { return cfg.Active(i) ? MakePlan(s) : null; } catch (Exception e) { Config.Log(e); return null; } }).ToArray();
+            var plans = cfg.Slots.Select((s, i) => { try { var m = cfg.Active(i) ? MakePlan(s) : null; if (m?.Key != null && cfg.Learned.TryGetValue(m.Key, out string also)) m.Also = also; return m; } catch (Exception e) { Config.Log(e); return null; } }).ToArray();
             otherProcs = new HashSet<string>(plans.Where(p => p != null && !p.AnyNew).Select(p => p.Proc));
 
             // Claim windows that are already open first, so a new one never steals them.
@@ -50,6 +50,7 @@ namespace OneTap {
                         bool sp = plans[i].Proc == "spotify"; if (sp && plans[i].File.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) plans[i].Args = Shrink.Args(rects[i]);
                         wins[i] = OpenNew(plans[i]); if (sp && wins[i] != IntPtr.Zero) Shrink.Started(wins[i]);
                     }
+                    if (wins[i] != IntPtr.Zero && plans[i].Key != null && Native.ProcOf(wins[i]) is string pr && pr != "" && pr != plans[i].Proc && pr != "explorer" && pr != "applicationframehost") lock (cfg.Learned) cfg.Learned[plans[i].Key] = pr;
                     if (wins[i] != IntPtr.Zero) Undo.Moving(wins[i]);
                     ok = wins[i] != IntPtr.Zero && Place(wins[i], rects[i]);
                 } catch (Exception e) { Config.Log(e); }
@@ -114,7 +115,7 @@ namespace OneTap {
             if (p.Reuse == null) return IntPtr.Zero;
             var last = new IntPtr(s.LastWindow);
             foreach (var h in Native.AppWindows().OrderBy(h => h == last ? 0 : 1))
-                if (Free(h) && Native.ProcOf(h) == p.Proc && p.Reuse(h) && Claim(h)) return h;
+                if (Free(h) && p.Is(h) && p.Reuse(h) && Claim(h)) return h;
             return IntPtr.Zero;
         }
 
@@ -131,7 +132,7 @@ namespace OneTap {
                         if (p.Named != null && t.ElapsedMilliseconds < 3000) break; // give the name a chance to show
                         if (before.Contains(h) || !Free(h)) continue;
                         string proc = Native.ProcOf(h);
-                        bool mine = proc == p.Proc || (p.AnyNew && t.ElapsedMilliseconds > 2500 && proc != "explorer" && !otherProcs.Contains(proc));
+                        bool mine = p.Is(h) || (p.AnyNew && t.ElapsedMilliseconds > 2500 && proc != "explorer" && !otherProcs.Contains(proc));
                         if (mine && Claim(h)) return h;
                     }
                     // A program that only ever has one window may just bring the old one back.
@@ -176,8 +177,8 @@ namespace OneTap {
                     return Browser("https://open.spotify.com", h => h.ToInt64() == s.LastWindow); // not installed: web player
                 }
                 case "start": { // an app from the Start list: its id, its program, its name
-                    var p = s.Arg.Split('|'); string proc = p.Length > 1 && p[1] != "" ? p[1] : null;
-                    return new Plan { Proc = proc ?? "?", File = "shell:AppsFolder\\" + p[0], Shell = true, Reuse = proc == null ? (Func<IntPtr, bool>)null : any, AnyNew = true };
+                    var p = s.Arg.Split('|'); string id = p[0], proc = p.Length > 1 && p[1] != "" ? p[1] : Who.Short(Who.Program(id, p[p.Length - 1]), p[p.Length - 1]);
+                    return new Plan { Proc = proc != "" ? proc : "?", Key = "start:" + id, Owns = h => Who.Owns(id, h), File = "shell:AppsFolder\\" + id, Shell = true, Reuse = any, AnyNew = true };
                 }
                 case "file": {
                     if (!File.Exists(s.Arg)) throw new FileNotFoundException("The file has moved or was deleted", s.Arg);
@@ -190,7 +191,7 @@ namespace OneTap {
                 }
                 default: {
                     string target = s.Arg.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? Shortcut.Target(s.Arg) : s.Arg;
-                    return new Plan { Proc = Path.GetFileNameWithoutExtension(target).ToLowerInvariant(), File = s.Arg, Shell = true, Reuse = any, AnyNew = true };
+                    return new Plan { Proc = Path.GetFileNameWithoutExtension(target).ToLowerInvariant(), Key = s.Arg, File = s.Arg, Shell = true, Reuse = any, AnyNew = true };
                 }
             }
         }

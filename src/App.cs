@@ -73,7 +73,7 @@ namespace OneTap {
             int round = 1; // the window draws its own corners
              Native.DwmSetWindowAttribute(hwnd, 33, ref round, 4);
             HwndSource.FromHwnd(hwnd).AddHook(Hook);
-            F<TextBlock>("Ver").Text = Updater.Nice(Updater.Mine);
+            F<TextBlock>("Ver").Text = "Sunday " + Updater.Nice(Updater.Mine);
             if (test) {
                 foreach (var x in new[] { "card.xaml", "draw.xaml", "rec.xaml", "music.xaml", "musicrow.xaml", "clips.xaml", "ask.xaml", "todo.xaml", "toast.xaml" }) using (var s = asm.GetManifestResourceStream(x)) XamlReader.Load(s);
                 Refresh(); return;
@@ -82,12 +82,10 @@ namespace OneTap {
             F<Grid>("Bar").MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) w.DragMove(); };
             w.Deactivated += (_, __) => { if (!rising) w.Topmost = false; }; // on top until you click something else
             // Settings drop down under their button. A click anywhere else, or Esc, puts them away.
-            var drop = F<Grid>("Drop"); void Drop(bool on) {
-                drop.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (!on || !SystemParameters.ClientAreaAnimation) return; var t = new TranslateTransform(); F<Border>("DropCard").RenderTransform = t;
-                t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-14, 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } }); drop.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(130)));
+            foreach (var (sheet, card, key) in new[] { ("Drop", "DropCard", "Gear"), ("SetDrop", "SetCard", "SetBtn") }) {
+                var g = F<Grid>(sheet); F<Button>(key).Click += (_, __) => { if (!busy) Drop(sheet, card, true); }; F<Border>(card).MouseLeftButtonDown += (_, e) => e.Handled = true; g.MouseLeftButtonDown += (_, e) => { Drop(sheet, card, false); e.Handled = true; }; w.Deactivated += (_, __) => Drop(sheet, card, false);
+                w.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && g.IsVisible) { Drop(sheet, card, false); F<Button>(key).Focus(); e.Handled = true; } };
             }
-            F<Button>("Gear").Click += (_, __) => Drop(true); F<Border>("DropCard").MouseLeftButtonDown += (_, e) => e.Handled = true; drop.MouseLeftButtonDown += (_, e) => { Drop(false); e.Handled = true; }; w.Deactivated += (_, __) => Drop(false);
-            w.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && drop.IsVisible) { Drop(false); F<Button>("Gear").Focus(); e.Handled = true; } };
             F<Button>("Min").Click += (_, __) => w.WindowState = WindowState.Minimized;
             F<Button>("Close").Click += (_, __) => Hide();
             w.Closing += (_, e) => { e.Cancel = true; Hide(); };
@@ -182,7 +180,7 @@ namespace OneTap {
         public void Dispose() { Recorder.Finish(); tray.Visible = false; tray.Dispose(); for (int i = 2; i < 22; i++) Native.UnregisterHotKey(hwnd, i); }
         IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) { if (msg == 0x31D) clips?.Changed(); if (msg == 0x312) { handled = true; int id = wp.ToInt32(); if (id == 2) TakeShot(); else if (id == 10) PutBack(); else if (id == 11) Summon(); else if (id == 18) clips.Toggle(); else if (id == 19) Ask.Toggle(clips); else if (id == 20) music.Flip(); else if (id == 21) todo.Toggle(); else RunSetup(id - 11); } return IntPtr.Zero; }
 
-        public void Show() { look = true; int h = DateTime.Now.Hour; F<TextBlock>("Hello").Text = h < 5 || h >= 18 ? "Good evening" : h < 12 ? "Good morning" : "Good afternoon"; Refresh(); if (news) { news = false; Say("Updated to version " + Updater.Nice(Updater.Mine) + "."); } w.Show(); if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; w.Topmost = true; w.Activate(); F<Button>("Go").Focus(); }
+        public void Show() { look = true; Refresh(); if (news) { news = false; Say("Updated to version " + Updater.Nice(Updater.Mine) + "."); } w.Show(); if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; w.Topmost = true; w.Activate(); F<Button>("Go").Focus(); }
 
         /// Ctrl + Alt + 1: Sunday comes up over everything. Again, and it goes away.
         async void Summon() {
@@ -203,7 +201,16 @@ namespace OneTap {
             tray.ShowBalloonTip(6000, "Sunday is still ready", "Press Ctrl + Alt + 1 to open it. Click this icon to set up your screen.", WF.ToolTipIcon.None);
         }
 
-        void Say(string s, bool bad = false) { var t = F<TextBlock>("Status"); t.Text = s; t.Foreground = bad ? B("#FFC46B") : B("#A7A7AD"); }
+        void Drop(string sheet, string card, bool on) {
+            var g = F<Grid>(sheet); g.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (!on || !Motion) return; var t = new TranslateTransform(); F<Border>(card).RenderTransform = t;
+            t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-14, 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } }); g.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(130)));
+        }
+
+        /// Words come when there is something to say, and leave again.
+        System.Windows.Threading.DispatcherTimer hush;
+        void Say(string s, bool bad = false) {
+            if (hush == null) { hush = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(6) }; hush.Tick += (_, __) => { if (busy || held != null || carried != null) return; hush.Stop(); F<TextBlock>("Status").Text = ""; }; }
+            hush.Stop(); if (s != "") hush.Start(); var t = F<TextBlock>("Status"); t.Text = s; t.Foreground = bad ? B("#FFC46B") : B("#A7A7AD"); }
         void Try(Action a) { try { a(); } catch (Exception e) { Say("Windows didn't allow that: " + e.Message, true); } }
 
         // ---- picture of the monitor ----
@@ -213,14 +220,15 @@ namespace OneTap {
             if (all.Count > 1)
                 for (int i = 0; i < all.Count; i++) {
                     var sc = all[i];
-                    var r = new RadioButton { Style = (Style)w.FindResource("Pill"), Content = sc.Primary ? "Main screen" : all.Count == 2 ? "Second screen" : "Screen " + (i + 1), IsChecked = sc == s, GroupName = "scr" };
+                    var r = new RadioButton { Style = (Style)w.FindResource("Pill"), Content = sc.Primary ? "Main" : all.Count == 2 ? "Second" : (i + 1).ToString(), IsChecked = sc == s, GroupName = "scr" };
                     r.Click += (_, __) => { cfg.Screen = sc.Name; cfg.Save(); Refresh(); };
                     row.Children.Add(r);
                 }
-            double k = Math.Min(520.0 / s.Work.W, 292.0 / s.Work.H);
+            F<Border>("ScrBox").Visibility = all.Count > 1 ? Visibility.Visible : Visibility.Collapsed; F<Border>("LayBox").HorizontalAlignment = all.Count > 1 ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+            double k = Math.Min(392.0 / s.Work.W, 221.0 / s.Work.H);
             var stage = F<Grid>("Stage"); stage.Width = Math.Round(s.Work.W * k); stage.Height = Math.Round(s.Work.H * k);
             BuildSetups(); Arrange();
-            if (!busy) Say(all.Count == 1 ? "I only see one screen, so I'll use this one. Plug in the second and I'll switch." : Tip());
+            if (!busy) Say(all.Count == 1 ? "Only one screen is connected, so I'll use it." : Tip());
         }
 
         static string Art0(Slot s) {
@@ -231,7 +239,7 @@ namespace OneTap {
         static string Art0(string kind) => kind == "notepad" || kind == "onenote" ? "note" : kind == "spotify" ? "music" : kind.StartsWith("claude") ? "chat" : "win";
         static string Tint(string look) => look == "note" ? "#FFF1C9" : look == "music" ? "#86E3AE" : look == "chat" ? "#FFB595" : "#BFD6FF";
 
-        string Tip() => Enumerable.Range(0, cfg.Count).Any(i => !cfg.Active(i)) ? "Drag an app onto the empty spot." : "Drag an app onto your screen to change what opens.";
+        string Tip() => "";
 
         // ---- how many apps ----
         /// column, row, columns wide, rows tall
@@ -243,22 +251,18 @@ namespace OneTap {
 
         // ---- saved setups ----
         void BuildSetups() {
-            var row = F<StackPanel>("Setups"); row.Children.Clear();
+            var row = F<StackPanel>("Setups"); row.Children.Clear(); F<TextBlock>("SetName").Text = cfg.Now.Name; void Shut() => Drop("SetDrop", "SetCard", false);
+            Button Line(string text, string key, FrameworkElement end, Action go) {
+                var d = new DockPanel(); if (end != null) { DockPanel.SetDock(end, Dock.Right); d.Children.Add(end); } if (key != "") { var k = new TextBlock { Text = key, FontSize = 12.5, FontWeight = FontWeights.Normal, Foreground = B("#8A8A90"), VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(k, Dock.Right); d.Children.Add(k); }
+                d.Children.Add(new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis }); var b = new Button { Style = (Style)w.FindResource("Set"), Content = d, HorizontalContentAlignment = HorizontalAlignment.Stretch }; System.Windows.Automation.AutomationProperties.SetName(b, text); b.Click += (_, __) => { if (busy) return; Shut(); go(); }; row.Children.Add(b); return b;
+            }
             for (int i = 0; i < cfg.Setups.Count; i++) {
-                int n = i; bool here = i == cfg.At; var name = new TextBlock { Text = cfg.Setups[i].Name };
-                var b = new RadioButton { Style = (Style)w.FindResource("Set"), IsChecked = here, GroupName = "set", Content = name, ToolTip = here ? "Tap to rename or delete" : (i == 0 ? "Press 1 here to set it up" : "Ctrl + Alt + " + (i + 1) + " sets it up right away") };
-                if (here) {
-                    var pen = new System.Windows.Shapes.Path { Data = Geometry.Parse("M1,12 L2,8.6 L9,1.6 L11.4,4 L4.4,11 Z"), Stroke = B("#0B0B0C"), StrokeThickness = 1.6, StrokeLineJoin = PenLineJoin.Round, Margin = new Thickness(9, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = 0.65 };
-                    b.Content = null; b.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { name, pen } };
-                }
-                System.Windows.Automation.AutomationProperties.SetName(b, cfg.Setups[i].Name + (here ? ". Rename or delete" : ""));
-                b.Click += (_, __) => { if (busy) return; if (n == cfg.At) OpenNamer(false); else GoTo(n); };
-                row.Children.Add(b);
+                int n = i; bool here = i == cfg.At;
+                if (!here) { Line(cfg.Setups[i].Name, i == 0 ? "" : "Ctrl + Alt + " + (i + 1), null, () => GoTo(n)); continue; }
+                var pen = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = B("#34343A"), Margin = new Thickness(8, 0, -8, 0), ToolTip = "Rename or delete", Child = new System.Windows.Shapes.Path { Data = Geometry.Parse("M1,12 L2,8.6 L9,1.6 L11.4,4 L4.4,11 Z"), Stroke = Brushes.White, StrokeThickness = 1.6, StrokeLineJoin = PenLineJoin.Round, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+                System.Windows.Automation.AutomationProperties.SetName(Line(cfg.Setups[i].Name, "", pen, () => OpenNamer(false)), cfg.Setups[i].Name + ". Rename or delete");
             }
-            if (cfg.Setups.Count < Config.Most) {
-                var add = new Button { Style = (Style)w.FindResource("Quiet"), Content = cfg.Setups.Count < 3 ? "+  New setup" : "+", Margin = new Thickness(4, 0, 4, 0), Padding = new Thickness(0), ToolTip = "Save another screen, like Study or Work" };
-                System.Windows.Automation.AutomationProperties.SetName(add, "New setup"); add.Click += (_, __) => { if (!busy) OpenNamer(true); }; row.Children.Add(add);
-            }
+            if (cfg.Setups.Count < Config.Most) Line("+  New setup", "", null, () => OpenNamer(true));
         }
 
         void GoTo(int n) {
@@ -272,7 +276,7 @@ namespace OneTap {
             Native.RegisterHotKey(hwnd, 11, 0x4003, 0x31); // opens Sunday
             for (int i = 1; i < cfg.Setups.Count; i++) Native.RegisterHotKey(hwnd, 11 + i, 0x4003, (uint)(0x31 + i));
             if (Undo.Any) Native.RegisterHotKey(hwnd, 10, 0x4003, 0x30);
-            F<Button>("Back").Visibility = Undo.Any ? Visibility.Visible : Visibility.Collapsed; F<Button>("Go").Width = Undo.Any ? 270 : 300;
+            F<Button>("Back").Visibility = Undo.Any ? Visibility.Visible : Visibility.Collapsed; F<Button>("Go").Width = Undo.Any ? 350 : 416;
         }
 
         bool making; bool sure;
@@ -331,13 +335,13 @@ namespace OneTap {
             for (int c = 1; c <= 4; c++) {
                 int n = c;
                 var b = new RadioButton { Style = (Style)w.FindResource("Lay"), GroupName = "lay", IsChecked = cfg.Count == n, ToolTip = n == 1 ? "One app, full screen" : n + " apps" };
-                var g = new Grid { Width = 30, Height = 20, VerticalAlignment = VerticalAlignment.Center };
+                var g = new Grid { Width = 26, Height = 18, VerticalAlignment = VerticalAlignment.Center };
                 g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition()); g.RowDefinitions.Add(new RowDefinition()); g.RowDefinitions.Add(new RowDefinition());
                 for (int i = 0; i < n; i++) {
                     var q = new Rectangle { RadiusX = 3, RadiusY = 3, Margin = new Thickness(1) }; Put(q, Spot(n, i));
                     q.SetBinding(Shape.FillProperty, new System.Windows.Data.Binding("Foreground") { Source = b }); g.Children.Add(q);
                 }
-                b.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { g, new TextBlock { Text = n.ToString(), Margin = new Thickness(9, 0, 0, 1), VerticalAlignment = VerticalAlignment.Center } } };
+                b.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { g } };
                 System.Windows.Automation.AutomationProperties.SetName(b, n == 1 ? "One app" : n + " apps");
                 b.Checked += (_, __) => {
                     if (cfg.Count == n) return;
@@ -375,49 +379,15 @@ namespace OneTap {
             Grip(2, n >= 3, gx + (sw - gx) / 2, cfg.Now.R * sh, 52, 22, new Thickness(6, 6.5, 6, 6.5));
         }
 
-        /// Laptops with little height get the same window, just smaller. More rows of apps make it taller.
-        void FitSmallScreens(int rows = 1) {
-            double tall = 962 + (rows - 1) * Cell, k = Math.Min(1, SystemParameters.WorkArea.Height / (tall - 30)); fit = k; F<Grid>("Root").LayoutTransform = k < 1 ? new ScaleTransform(k, k) : null; w.Width = 776 * k; w.Height = tall * k;
-        }
+        /// Always one size. Only a very low screen gets the same window smaller.
+        void FitSmallScreens() { double k = Math.Min(1, SystemParameters.WorkArea.Height / 680); if (k < 1) F<Grid>("Root").LayoutTransform = new ScaleTransform(k, k); w.Width = 512 * k; w.Height = 710 * k; }
 
         void Paint(int i) {
-            var s = cfg.Slots[i]; string look = Art0(s); bool tall = Place(i).Height > .75;
-            if (s.Kind == "none") {
-                var plus = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-                plus.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse("M13,0 V26 M0,13 H26"), Stroke = Brushes.White, StrokeThickness = 4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, HorizontalAlignment = HorizontalAlignment.Center });
-                plus.Children.Add(new TextBlock { Text = "Add something", Foreground = Brushes.White, FontSize = 16, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 9, 0, 0) });
-                tiles[i].Background = B("#232E78"); tiles[i].Content = plus;
-                System.Windows.Automation.AutomationProperties.SetName(tiles[i], "Empty. Add something"); return;
-            }
-            var g = new Grid { Margin = new Thickness(14, 12, 14, 12) };
-            var label = new TextBlock { Text = s.Label, FontSize = tall ? 24 : 19, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Top };
-            var head = new DockPanel { VerticalAlignment = VerticalAlignment.Top }; double z = tall ? 34 : 27; var mark = Logo(s, z); mark.Margin = new Thickness(0, 0, 11, 0); mark.VerticalAlignment = VerticalAlignment.Center; label.VerticalAlignment = VerticalAlignment.Center; head.Children.Add(mark); head.Children.Add(label); g.Children.Add(head);
-            var art = Art(look); art.VerticalAlignment = VerticalAlignment.Bottom; art.HorizontalAlignment = HorizontalAlignment.Left;
-            g.Children.Add(new Viewbox { Child = art, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, MaxHeight = tall ? (look == "chat" ? 150 : 90) : 62, Margin = new Thickness(0, 42, 0, 0) });
-            tiles[i].Background = B(Tint(look)); tiles[i].Content = g;
-            System.Windows.Automation.AutomationProperties.SetName(tiles[i], s.Label + ". Change");
-        }
-
-        static FrameworkElement Art(string look) {
-            var c = new Canvas(); const string ink = "#0E1547";
-            void Box(double x, double y, double ww, double h, double r, string fill) {
-                var q = new Rectangle { Width = ww, Height = h, RadiusX = r, RadiusY = r, Fill = B(fill) }; Canvas.SetLeft(q, x); Canvas.SetTop(q, y); c.Children.Add(q);
-            }
-            if (look == "chat") { // a little conversation
-                c.Width = 200; c.Height = 140;
-                Box(70, 0, 130, 36, 16, ink); Box(86, 15, 74, 6, 3, "#FFB595");
-                Box(0, 48, 166, 60, 16, "#FFFFFF"); Box(16, 62, 130, 6, 3, ink); Box(16, 75, 108, 6, 3, ink); Box(16, 88, 62, 6, 3, ink);
-                Box(0, 122, 200, 18, 9, "#FFD6C4");
-            } else if (look == "note") { // written lines and a cursor
-                c.Width = 170; c.Height = 62;
-                Box(0, 2, 150, 7, 3.5, ink); Box(0, 21, 120, 7, 3.5, ink); Box(0, 40, 64, 7, 3.5, ink); Box(72, 33, 4, 22, 2, "#2438E8");
-            } else if (look == "music") { // sound bars
-                c.Width = 170; c.Height = 62; double[] h = { 22, 44, 62, 36, 54, 28, 48, 60, 32, 18, 40, 26 };
-                for (int i = 0; i < h.Length; i++) Box(i * 14, 62 - h[i], 8, h[i], 4, ink);
-            } else {
-                c.Width = 120; c.Height = 76; Box(0, 0, 120, 76, 10, ink); Box(5, 18, 110, 53, 6, "#FFFFFF"); Box(9, 7, 5, 5, 2.5, "#FFFFFF"); Box(18, 7, 5, 5, 2.5, "#FFFFFF");
-            }
-            return c;
+            var s = cfg.Slots[i]; var p = Place(i); double tw = p.Width * F<Grid>("Stage").Width, th = p.Height * F<Grid>("Stage").Height; bool flat = th < 92 && tw > 120, none = s.Kind == "none";
+            double z = Math.Max(26, Math.Min(56, Math.Min(tw, th) * .4)); FrameworkElement pic = none ? new System.Windows.Shapes.Path { Data = Geometry.Parse("M9,0 V18 M0,9 H18"), Stroke = Brushes.White, StrokeThickness = 3, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } : Logo(s, z); pic.VerticalAlignment = VerticalAlignment.Center;
+            var name = new TextBlock { Text = none ? "Drag an app here" : s.Label, FontSize = none ? 14 : 15.5, FontWeight = FontWeights.Bold, Foreground = none ? Brushes.White : B("#0E1547"), TextAlignment = TextAlignment.Center, TextWrapping = none ? TextWrapping.Wrap : TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, MaxWidth = Math.Max(20, flat ? tw - z - 34 : tw - 16), Margin = flat ? new Thickness(10, 0, 0, 1) : new Thickness(0, 9, 0, 0) };
+            tiles[i].Background = B(none ? "#232E78" : Tint(Art0(s))); tiles[i].Content = new StackPanel { Orientation = flat ? Orientation.Horizontal : Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Children = { pic, name } };
+            System.Windows.Automation.AutomationProperties.SetName(tiles[i], none ? "Empty. Add something" : s.Label + ". Change");
         }
 
         // ---- the one tap ----
@@ -493,12 +463,12 @@ namespace OneTap {
             var g = F<UniformGrid>("Choices"); g.Children.Clear();
             var now = cfg.Slots[i]; Button chosen = null;
             void Add(FrameworkElement pic, string text, bool on, Action go) {
-                var b = new Button { Style = (Style)w.FindResource("App"), Padding = new Thickness(6, 20, 6, 15), Content = new StackPanel { Children = { pic, new TextBlock { Text = text, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(2, 12, 2, 0) } } } };
+                var b = new Button { Style = (Style)w.FindResource("App"), Padding = new Thickness(5, 15, 5, 11), FontSize = 13.5, Content = new StackPanel { Children = { pic, new TextBlock { Text = text, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(2, 9, 2, 0) } } } };
                 System.Windows.Automation.AutomationProperties.SetName(b, text); if (on) { b.Tag = "on"; chosen = b; } b.Click += (_, __) => go(); g.Children.Add(b);
             }
-            foreach (var s in cfg.Apps) Add(Logo(s, 58), s.Kind == "claude" ? "Claude in browser" : s.Label, Alike(s, now), () => { int n = picking; ClosePicker(); PlaceApp(s, n); });
-            if ((now.Kind == "app" || now.Kind == "start") && chosen == null) Add(Logo(now, 58), now.Label, true, ClosePicker);
-            Add(new Border { Width = 58, Height = 58, CornerRadius = new CornerRadius(17), Background = B("#34343A"), HorizontalAlignment = HorizontalAlignment.Center, Child = new System.Windows.Shapes.Path { Data = Geometry.Parse("M8,0 V16 M0,8 H16"), Stroke = Brushes.White, StrokeThickness = 2.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } }, "Another app", false, () => OpenEvery(picking));
+            foreach (var s in cfg.Apps) Add(Logo(s, 46), s.Kind == "claude" ? "Claude in browser" : s.Label, Alike(s, now), () => { int n = picking; ClosePicker(); PlaceApp(s, n); });
+            if ((now.Kind == "app" || now.Kind == "start") && chosen == null) Add(Logo(now, 46), now.Label, true, ClosePicker);
+            Add(new Border { Width = 46, Height = 46, CornerRadius = new CornerRadius(14), Background = B("#34343A"), HorizontalAlignment = HorizontalAlignment.Center, Child = new System.Windows.Shapes.Path { Data = Geometry.Parse("M8,0 V16 M0,8 H16"), Stroke = Brushes.White, StrokeThickness = 2.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } }, "Another app", false, () => OpenEvery(picking));
             bool file = now.Kind == "file", web = now.Kind == "web"; if (file) chosen = F<Button>("UseFile"); F<Button>("UseFile").Tag = file ? "on" : null; F<TextBlock>("FileNow").Text = file ? System.IO.Path.GetFileName(now.Arg) : "A note, Word, PDF, anything";
             F<Border>("UrlBox").BorderBrush = web ? B("#1ED760") : Brushes.Transparent; F<TextBox>("Url").Text = web ? now.Arg : "";
             var p = F<Grid>("Picker"); p.Visibility = Visibility.Visible;

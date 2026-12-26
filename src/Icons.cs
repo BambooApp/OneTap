@@ -59,7 +59,7 @@ namespace OneTap {
                         if (Junk.IsMatch(n) || id.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return; string to = ""; var k = new PKEY { F = new Guid("B9B4B3FC-2B51-4A42-B5D8-324146AFCF25"), Id = 2 };
                         if (((IShellItem2)i).GetString(ref k, out var p) == 0) { to = Marshal.PtrToStringUni(p) ?? ""; Marshal.FreeCoTaskMem(p); }
                         if (to.StartsWith("http", StringComparison.OrdinalIgnoreCase) || to != "" && !to.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !to.Contains("://") && !to.EndsWith(".msc", StringComparison.OrdinalIgnoreCase) && File.Exists(to)) return; // guides and web links are not apps
-                        string proc = to.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? System.IO.Path.GetFileNameWithoutExtension(to).ToLowerInvariant() : Try2(() => Program(id)) is string e ? System.IO.Path.GetFileNameWithoutExtension(e).ToLowerInvariant() : ""; if (proc == "update") proc = n.ToLowerInvariant().Replace(" ", "");
+                        string proc = to.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? System.IO.Path.GetFileNameWithoutExtension(to).ToLowerInvariant() : Who.Short(Try2(() => Program(id)) ?? Who.Program(id, n), n); if (proc == "update") proc = Who.Short("update.exe", n);
                         string own = n == "Claude" ? "claudeapp" : proc == "chrome" && n == "Google Chrome" ? "chrome" : proc == "spotify" ? "spotify" : proc == "notepad" ? "notepad" : null;
                         l.Add(new Found { Name = n, Slot = own != null ? new Slot { Kind = own } : new Slot { Kind = "start", Arg = id + "|" + proc + "|" + n.Replace("|", " ") } });
                     });

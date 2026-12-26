@@ -12,8 +12,7 @@ using System.Windows.Shapes;
 namespace OneTap {
     /// Your apps, in a row under the monitor. Drag one onto the screen, or along the row to reorder.
     partial class UI {
-        const int MostApps = 29, PerRow = 10; const double Cell = 62;
-        double fit = 1;
+        const int MostApps = 29; const double Cell = 50;
 
         // ---- one logo, the same everywhere ----
         FrameworkElement Logo(Slot s, double size) {
@@ -34,6 +33,7 @@ namespace OneTap {
             var row = F<WrapPanel>("Shelf"); var home = F<Border>("ShelfBox"); home.AllowDrop = true;
             home.DragOver += (_, e) => { e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Link : DragDropEffects.None; e.Handled = true; };
             home.Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] f) foreach (var x in f.Where(File.Exists)) AddApp(FromFile(x)); };
+            F<Button>("Plus").Click += (_, __) => { if (!busy) OpenEvery(-1); }; var view = F<ScrollViewer>("ShelfView"); view.PreviewMouseWheel += (_, e) => { view.ScrollToHorizontalOffset(view.HorizontalOffset - e.Delta * .8); e.Handled = true; };
             F<Button>("EveryClose").Click += (_, __) => CloseEvery(); F<Rectangle>("Shade3").MouseLeftButtonDown += (_, __) => CloseEvery();
             F<TextBox>("Seek").TextChanged += (_, __) => { F<UIElement>("SeekGhost").Visibility = F<TextBox>("Seek").Text == "" ? Visibility.Visible : Visibility.Collapsed; FillEvery(); };
             F<TextBox>("Seek").KeyDown += (_, e) => { if (e.Key != Key.Enter || F<TextBox>("Seek").Text.Trim() == "") return; e.Handled = true; if (F<WrapPanel>("EveryList").Children.OfType<Button>().FirstOrDefault() is Button b && b.Tag == null) b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); };
@@ -46,16 +46,11 @@ namespace OneTap {
         void Shelve() {
             var row = F<WrapPanel>("Shelf"); row.Children.Clear();
             foreach (var s in cfg.Apps) row.Children.Add(Cube(s));
-            if (cfg.Apps.Count < MostApps) {
-                var add = new Button { Style = (Style)w.FindResource("App"), Width = Cell - 8, Height = Cell - 8, Margin = new Thickness(4), ToolTip = "Add an app", Content = new System.Windows.Shapes.Path { Data = Geometry.Parse("M8,0 V16 M0,8 H16"), Stroke = Brushes.White, StrokeThickness = 2.6, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, HorizontalAlignment = HorizontalAlignment.Center } };
-                System.Windows.Automation.AutomationProperties.SetName(add, "Add an app"); add.Click += (_, __) => { if (!busy) OpenEvery(-1); }; row.Children.Add(add);
-            }
-            FitSmallScreens((row.Children.Count + PerRow - 1) / PerRow);
         }
 
         FrameworkElement Cube(Slot s) {
-            var x = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Background = B("#4A4A52"), BorderBrush = B("#161618"), BorderThickness = new Thickness(2), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -3, -3, 0), Visibility = Visibility.Hidden, Cursor = Cursors.Hand, ToolTip = "Remove", Child = new System.Windows.Shapes.Path { Data = Geometry.Parse("M0,0 L7,7 M7,0 L0,7"), Stroke = Brushes.White, StrokeThickness = 1.8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
-            var face = new Border { CornerRadius = new CornerRadius(18), Background = Brushes.Transparent, Child = Logo(s, 42) }; ((FrameworkElement)face.Child).VerticalAlignment = VerticalAlignment.Center;
+            var x = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = B("#4A4A52"), BorderBrush = B("#161618"), BorderThickness = new Thickness(2), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -2, -2, 0), Visibility = Visibility.Hidden, Cursor = Cursors.Hand, ToolTip = "Remove", Child = new System.Windows.Shapes.Path { Data = Geometry.Parse("M0,0 L6,6 M6,0 L0,6"), Stroke = Brushes.White, StrokeThickness = 1.8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+            var face = new Border { CornerRadius = new CornerRadius(15), Background = Brushes.Transparent, Child = Logo(s, 34) }; ((FrameworkElement)face.Child).VerticalAlignment = VerticalAlignment.Center;
             var c = new Button { Width = Cell, Height = Cell, Cursor = Cursors.Hand, ToolTip = s.Label, Tag = s, FocusVisualStyle = (Style)w.FindResource("Focus"), Template = bare, Content = new Grid { Width = Cell - 4, Height = Cell - 4, Children = { face, x } } };
             System.Windows.Automation.AutomationProperties.SetName(c, s.Label + ". Drag onto your screen");
             c.MouseEnter += (_, __) => { if (carried != null) return; face.Background = B("#2C2C31"); x.Visibility = Visibility.Visible; }; c.MouseLeave += (_, __) => { face.Background = Brushes.Transparent; x.Visibility = Visibility.Hidden; };
@@ -72,14 +67,14 @@ namespace OneTap {
         // ---- carrying one ----
         Button pressed; Slot carried, held; Point from; FrameworkElement ghost; UIElement left;
         void Lift(Slot s, Button c) {
-            Unhold(); carried = s; left = c; c.Opacity = .3; ghost = Logo(s, 64); F<Canvas>("Air").Children.Add(ghost); Mouse.OverrideCursor = Cursors.Hand; Say("Drop " + s.Label + " where you want it.");
+            Unhold(); carried = s; left = c; c.Opacity = .3; ghost = Logo(s, 56); F<Canvas>("Air").Children.Add(ghost); Mouse.OverrideCursor = Cursors.Hand; Say("Drop " + s.Label + " where you want it.");
             if (Motion) { var z = new ScaleTransform(.65, .65); ghost.RenderTransformOrigin = new Point(.5, .5); ghost.RenderTransform = z; var a = new DoubleAnimation(1, TimeSpan.FromMilliseconds(140)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } }; z.BeginAnimation(ScaleTransform.ScaleXProperty, a); z.BeginAnimation(ScaleTransform.ScaleYProperty, a); }
         }
         void Carry(Point p) {
-            Canvas.SetLeft(ghost, p.X - 32); Canvas.SetTop(ghost, p.Y - 32); int t = Over(p); var land = F<Rectangle>("Land"); var line = F<Rectangle>("Line");
+            Canvas.SetLeft(ghost, p.X - 28); Canvas.SetTop(ghost, p.Y - 28); int t = Over(p); var land = F<Rectangle>("Land"); var line = F<Rectangle>("Line");
             land.Visibility = t >= 0 ? Visibility.Visible : Visibility.Collapsed; line.Visibility = Visibility.Collapsed;
             if (t >= 0) { var r = At(tiles[t]); land.RadiusX = land.RadiusY = 18; Canvas.SetLeft(land, r.X); Canvas.SetTop(land, r.Y); land.Width = r.Width; land.Height = r.Height; return; }
-            int n = Between(p); if (n < 0) return; var row = F<WrapPanel>("Shelf").Children; bool end = n >= cfg.Apps.Count; var q = At((FrameworkElement)row[end ? cfg.Apps.Count - 1 : n]);
+            int n = Between(p); if (n < 0) return; var view = F<ScrollViewer>("ShelfView"); var vr = At(view); if (p.X > vr.Right - 26) view.ScrollToHorizontalOffset(view.HorizontalOffset + 10); else if (p.X < vr.Left + 26) view.ScrollToHorizontalOffset(view.HorizontalOffset - 10); var row = F<WrapPanel>("Shelf").Children; bool end = n >= cfg.Apps.Count; var q = At((FrameworkElement)row[end ? cfg.Apps.Count - 1 : n]);
             line.Visibility = Visibility.Visible; Canvas.SetLeft(line, (end ? q.Right : q.Left) - 2); Canvas.SetTop(line, q.Top + 8); line.Height = q.Height - 16;
         }
         void Let() {
@@ -109,7 +104,7 @@ namespace OneTap {
         void Remove(Slot s) { cfg.Apps.Remove(s); cfg.Save(); Unhold(); Shelve(); Say(s.Label + " is off the row. Press + to bring it back."); }
         void AddApp(Slot s) {
             if (cfg.Apps.Any(a => Alike(a, s))) { Say(s.Label + " is already in the row."); return; } if (cfg.Apps.Count >= MostApps) { Say("The row is full. Remove one first.", true); return; }
-            cfg.Apps.Add(s); cfg.Save(); Shelve(); Say(s.Label + " is in the row. Drag it onto your screen."); if (Icons.Of(Icons.Key(s)) == null) Icons.Load(s).ContinueWith(_ => app.Dispatcher.BeginInvoke((Action)Redraw));
+            cfg.Apps.Add(s); cfg.Save(); Shelve(); F<ScrollViewer>("ShelfView").ScrollToRightEnd(); Say(s.Label + " is in the row. Drag it onto your screen."); if (Icons.Of(Icons.Key(s)) == null) Icons.Load(s).ContinueWith(_ => app.Dispatcher.BeginInvoke((Action)Redraw));
         }
 
         // ---- every app on this PC ----
@@ -127,7 +122,7 @@ namespace OneTap {
             var list = F<WrapPanel>("EveryList"); list.Children.Clear(); waiting.Clear(); string q = F<TextBox>("Seek").Text.Trim();
             void Add(Slot s, string name) {
                 var pic = new ContentControl { Tag = s, Content = Logo(s, 48), Focusable = false, HorizontalAlignment = HorizontalAlignment.Center }; string key = Icons.Key(s); if (Icons.Of(key) == null) { if (!waiting.TryGetValue(key, out var l)) waiting[key] = l = new List<ContentControl>(); l.Add(pic); }
-                bool on = target < 0 && cfg.Apps.Any(a => Alike(a, s)); var b = new Button { Style = (Style)w.FindResource("App"), Width = 121, Padding = new Thickness(6, 16, 6, 12), FontSize = 14, ToolTip = s.Kind == "web" ? null : name, Tag = on ? "on" : null, Content = new StackPanel { Children = { pic, new TextBlock { Text = name, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 10, 0, 0) } } } };
+                bool on = target < 0 && cfg.Apps.Any(a => Alike(a, s)); var b = new Button { Style = (Style)w.FindResource("App"), Width = 117, Padding = new Thickness(6, 16, 6, 12), FontSize = 13.5, ToolTip = s.Kind == "web" ? null : name, Tag = on ? "on" : null, Content = new StackPanel { Children = { pic, new TextBlock { Text = name, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 10, 0, 0) } } } };
                 System.Windows.Automation.AutomationProperties.SetName(b, name); b.Click += (_, __) => { if (on) { var a = cfg.Apps.First(z => Alike(z, s)); Remove(a); FillEvery(); } else Chosen(Copy(s)); }; list.Children.Add(b);
             }
             if (Web(q) is Slot site) Add(site, "Add " + site.Label);
