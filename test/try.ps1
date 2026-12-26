@@ -43,14 +43,15 @@ Invoke-WebRequest 'https://download.scdn.co/SpotifyFullSetupX64.exe' -OutFile sp
 Start-Process .\sp.exe -ArgumentList '/extract',"$env:APPDATA\Spotify" -Wait; "spotify there: $(Test-Path $env:APPDATA\Spotify\Spotify.exe)"
 Start-Process $chrome '--no-first-run --no-default-browser-check --disable-search-engine-choice-screen --new-window https://appbamboo.co'; Start-Sleep 6
 
-New-Item -ItemType Directory -Force "$out\sp" | Out-Null
-foreach ($n in 'xpui','login') { Copy-Item "$env:APPDATA\Spotify\Apps\$n.spa" "$env:TEMP\$n.zip"; Expand-Archive "$env:TEMP\$n.zip" "$env:TEMP\x-$n" -Force
-  Get-ChildItem "$env:TEMP\x-$n" -Recurse -Include *.js | % { $t=[IO.File]::ReadAllText($_.FullName); foreach ($m in [regex]::Matches($t,'(?i).{0,160}zoom[-_ ]?(level|factor|in|out|percent).{0,200}')) { "$n/$($_.Name): $($m.Value)" } } | Out-File "$out\sp\zoom-$n.txt" -Encoding utf8 }
-$b=[IO.File]::ReadAllBytes("$env:APPDATA\Spotify\Spotify.dll"); $t=[Text.Encoding]::ASCII.GetString($b); [regex]::Matches($t,'[ -~]{0,80}(?i:zoom)[ -~]{0,80}') | % Value | Sort-Object -Unique | Out-File "$out\sp\dll-zoom.txt" -Encoding utf8
-$sp="$env:APPDATA\Spotify\Spotify.exe"
-Start-Process $sp; Start-Sleep 14; function Ctrl($k) { [U]::keybd_event(0x11,0,0,[UIntPtr]::Zero); Key $k; [U]::keybd_event(0x11,0,2,[UIntPtr]::Zero); Start-Sleep -Milliseconds 300 }
-Mouse 700 40; Down; Up; 1..3 | % { Ctrl 0xBD }; Start-Sleep 2; Get-Process Spotify | % { $_.CloseMainWindow() } | Out-Null; Start-Sleep 5; Get-Process Spotify -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
-'prefs:'; Get-ChildItem "$env:APPDATA\Spotify" -Recurse -Filter prefs | % { $_.FullName; Get-Content $_.FullName }
-Start-Process $sp -ArgumentList '--force-device-scale-factor=0.5'; Start-Sleep 14; Shot 'F1'; [U]::List(); Get-Process Spotify -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
-$pf="$env:APPDATA\Spotify\prefs"; (Get-Content $pf | Where-Object { $_ -notmatch 'zoom' }) + 'app.browser.zoom-level=-40' | Set-Content $pf -Encoding ascii; Start-Process $sp; Start-Sleep 14; Shot 'F2'; [U]::List()
+function Go($r) { @('tray=1','reuse=1','at=0','setup=Work','count=4',"split=0.5|0.5|$r","slot0=notepad`t0`t","slot1=spotify`t0`t","slot2=web`t0`thttps://appbamboo.co/","slot3=app`t0`t$env:WINDIR\System32\charmap.exe") | Set-Content $dir\settings.txt
+  Get-Process OneTap -ErrorAction SilentlyContinue | Stop-Process; Start-Sleep 1; Start-Process $exe '--go' }
+
+function Info { [U]::List() -split "`n" | Select-String 'Spotify|Bamboo'; Get-Content $log | Select-String 'zoom|wants'; Get-Content "$dir\spotify-zoom.txt" }
+Go 0.6; Start-Sleep 24; 'fresh, 60 percent (432 tall):'; Info; Shot 'Y1'
+Go 0.366; Start-Sleep 9; 'open, 37 percent (263 tall):'; Info; Shot 'Y2'
+Get-Process Spotify | Stop-Process -Force; Start-Sleep 3
+Go 0.4; Start-Sleep 24; 'closed first, 40 percent (288 tall):'; Info; Shot 'Y3'
+Go 0.4; Start-Sleep 8; 'again:'; Info
+Go 0.7; Start-Sleep 9; 'same one, now 70 percent:'; Info; Shot 'Y4'
+if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }
 Stop-Transcript | Out-Null

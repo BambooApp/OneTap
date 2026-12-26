@@ -46,7 +46,10 @@ namespace OneTap {
             Task.WaitAll(on.Select(i => Task.Factory.StartNew(() => {
                 bool ok = false;
                 try {
-                    if (wins[i] == IntPtr.Zero && plans[i] != null) wins[i] = OpenNew(plans[i]);
+                    if (wins[i] == IntPtr.Zero && plans[i] != null) {
+                        bool sp = plans[i].Proc == "spotify"; if (sp && plans[i].File.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) plans[i].Args = Shrink.Args(rects[i]);
+                        wins[i] = OpenNew(plans[i]); if (sp && wins[i] != IntPtr.Zero) Shrink.Started(wins[i]);
+                    }
                     if (wins[i] != IntPtr.Zero) Undo.Moving(wins[i]);
                     ok = wins[i] != IntPtr.Zero && Place(wins[i], rects[i]);
                 } catch (Exception e) { Config.Log(e); }
