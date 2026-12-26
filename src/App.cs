@@ -78,6 +78,7 @@ namespace OneTap {
             }
             Undo.Load();
             F<Grid>("Bar").MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) w.DragMove(); };
+            w.Deactivated += (_, __) => w.Topmost = false; // on top until you click something else
             F<Button>("Min").Click += (_, __) => w.WindowState = WindowState.Minimized;
             F<Button>("Close").Click += (_, __) => Hide();
             w.Closing += (_, e) => { e.Cancel = true; Hide(); };
@@ -101,7 +102,9 @@ namespace OneTap {
 
             F<Button>("PickClose").Click += (_, __) => ClosePicker();
             F<Rectangle>("Shade").MouseLeftButtonDown += (_, __) => ClosePicker();
-            w.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && F<Grid>("Picker").IsVisible) { ClosePicker(); e.Handled = true; } else if (e.Key == Key.Escape && F<Grid>("Namer").IsVisible) { CloseNamer(); e.Handled = true; } };
+            w.PreviewKeyDown += (_, e) => {
+                int num = e.Key >= Key.D1 && e.Key <= Key.D6 ? e.Key - Key.D1 : e.Key >= Key.NumPad1 && e.Key <= Key.NumPad6 ? e.Key - Key.NumPad1 : -1;
+                if (num >= 0 && num < cfg.Setups.Count && Keyboard.Modifiers == ModifierKeys.None && !F<Grid>("Picker").IsVisible && !F<Grid>("Namer").IsVisible) { RunSetup(num); e.Handled = true; return; } if (e.Key == Key.Escape && F<Grid>("Picker").IsVisible) { ClosePicker(); e.Handled = true; } else if (e.Key == Key.Escape && F<Grid>("Namer").IsVisible) { CloseNamer(); e.Handled = true; } };
             F<Button>("UseFile").Click += (_, __) => PickFile();
             for (int i = 0; i < 4; i++) {
                 int n = i; tiles[i].AllowDrop = true;
@@ -119,12 +122,12 @@ namespace OneTap {
             var m = new WF.ContextMenuStrip();
             void Fill() {
                 m.Items.Clear();
-                for (int i = 0; i < cfg.Setups.Count; i++) { int n = i; m.Items.Add(new WF.ToolStripMenuItem(cfg.Setups.Count == 1 ? "Set up my screen" : cfg.Setups[i].Name, null, (_, __) => RunSetup(n)) { ShortcutKeyDisplayString = "Ctrl+Alt+" + (i + 1), Checked = cfg.Setups.Count > 1 && i == cfg.At }); }
+                for (int i = 0; i < cfg.Setups.Count; i++) { int n = i; m.Items.Add(new WF.ToolStripMenuItem(cfg.Setups.Count == 1 ? "Set up my screen" : cfg.Setups[i].Name, null, (_, __) => RunSetup(n)) { ShortcutKeyDisplayString = i == 0 ? "" : "Ctrl+Alt+" + (i + 1), Checked = cfg.Setups.Count > 1 && i == cfg.At }); }
                 if (Undo.Any) m.Items.Add(new WF.ToolStripMenuItem("Put it back", null, (_, __) => PutBack()) { ShortcutKeyDisplayString = "Ctrl+Alt+0" });
                 m.Items.Add(new WF.ToolStripSeparator());
                 if (Recorder.Active) m.Items.Add("Stop filming", null, (_, __) => Recorder.Stop());
                 else m.Items.Add(new WF.ToolStripMenuItem("Take a picture or video", null, async (_, __) => { await Task.Delay(250); TakeShot(); }) { ShortcutKeyDisplayString = "Page Up" });
-                m.Items.Add("Open Sunday", null, (_, __) => Show());
+                m.Items.Add(new WF.ToolStripMenuItem("Open Sunday", null, (_, __) => Show()) { ShortcutKeyDisplayString = "Ctrl+Alt+1" });
                 m.Items.Add("Quit", null, (_, __) => app.Shutdown());
             }
             m.Opening += (_, e) => { Fill(); e.Cancel = false; }; Fill();
@@ -161,15 +164,18 @@ namespace OneTap {
         }
 
         public void Dispose() { Recorder.Finish(); tray.Visible = false; tray.Dispose(); for (int i = 2; i < 20; i++) Native.UnregisterHotKey(hwnd, i); }
-        IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) { if (msg == 0x312) { handled = true; int id = wp.ToInt32(); if (id == 2) TakeShot(); else if (id == 10) PutBack(); else RunSetup(id - 11); } return IntPtr.Zero; }
+        IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) { if (msg == 0x312) { handled = true; int id = wp.ToInt32(); if (id == 2) TakeShot(); else if (id == 10) PutBack(); else if (id == 11) Summon(); else RunSetup(id - 11); } return IntPtr.Zero; }
 
-        public void Show() { look = true; int h = DateTime.Now.Hour; F<TextBlock>("Hello").Text = h < 5 || h >= 18 ? "Good evening" : h < 12 ? "Good morning" : "Good afternoon"; Refresh(); if (news) { news = false; Say("Updated to version " + Updater.Nice(Updater.Mine) + "."); } w.Show(); if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; w.Topmost = true; w.Topmost = false; w.Activate(); F<Button>("Go").Focus(); }
+        public void Show() { look = true; int h = DateTime.Now.Hour; F<TextBlock>("Hello").Text = h < 5 || h >= 18 ? "Good evening" : h < 12 ? "Good morning" : "Good afternoon"; Refresh(); if (news) { news = false; Say("Updated to version " + Updater.Nice(Updater.Mine) + "."); } w.Show(); if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; w.Topmost = true; w.Activate(); F<Button>("Go").Focus(); }
+
+        /// Ctrl + Alt + 1: Sunday comes up over everything. Again, and it goes away.
+        void Summon() { if (w.IsActive && w.IsVisible) Hide(); else Show(); }
 
         void Hide() {
             ClosePicker(); CloseNamer(); w.Hide();
             if (cfg.ToldAboutTray) return;
             cfg.ToldAboutTray = true; cfg.Save();
-            tray.ShowBalloonTip(6000, "Sunday is still ready", "Click this icon or press Ctrl + Alt + 1. Right-click it for more.", WF.ToolTipIcon.None);
+            tray.ShowBalloonTip(6000, "Sunday is still ready", "Press Ctrl + Alt + 1 to open it. Click this icon to set up your screen.", WF.ToolTipIcon.None);
         }
 
         void Say(string s, bool bad = false) { var t = F<TextBlock>("Status"); t.Text = s; t.Foreground = bad ? B("#FFC46B") : B("#A7A7AD"); }
@@ -216,7 +222,7 @@ namespace OneTap {
             var row = F<StackPanel>("Setups"); row.Children.Clear();
             for (int i = 0; i < cfg.Setups.Count; i++) {
                 int n = i; bool here = i == cfg.At; var name = new TextBlock { Text = cfg.Setups[i].Name };
-                var b = new RadioButton { Style = (Style)w.FindResource("Set"), IsChecked = here, GroupName = "set", Content = name, ToolTip = here ? "Tap to rename or delete" : "Ctrl + Alt + " + (i + 1) + " sets it up right away" };
+                var b = new RadioButton { Style = (Style)w.FindResource("Set"), IsChecked = here, GroupName = "set", Content = name, ToolTip = here ? "Tap to rename or delete" : (i == 0 ? "Press 1 here to set it up" : "Ctrl + Alt + " + (i + 1) + " sets it up right away") };
                 if (here) {
                     var pen = new System.Windows.Shapes.Path { Data = Geometry.Parse("M1,12 L2,8.6 L9,1.6 L11.4,4 L4.4,11 Z"), Stroke = B("#0B0B0C"), StrokeThickness = 1.6, StrokeLineJoin = PenLineJoin.Round, Margin = new Thickness(9, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = 0.65 };
                     b.Content = null; b.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { name, pen } };
@@ -239,11 +245,12 @@ namespace OneTap {
 
         void HotKeys() {
             for (int i = 0; i <= Config.Most; i++) Native.UnregisterHotKey(hwnd, 10 + i);
-            for (int i = 0; i < cfg.Setups.Count; i++) Native.RegisterHotKey(hwnd, 11 + i, 0x4003, (uint)(0x31 + i));
+            Native.RegisterHotKey(hwnd, 11, 0x4003, 0x31); // opens Sunday
+            for (int i = 1; i < cfg.Setups.Count; i++) Native.RegisterHotKey(hwnd, 11 + i, 0x4003, (uint)(0x31 + i));
             if (Undo.Any) Native.RegisterHotKey(hwnd, 10, 0x4003, 0x30);
             F<Button>("Back").Visibility = Undo.Any ? Visibility.Visible : Visibility.Collapsed; F<Button>("Go").Width = Undo.Any ? 270 : 300;
         }
-        void Hint() => F<TextBlock>("KeyHint").Text = "Ctrl + Alt + " + (cfg.At + 1) + " does this anywhere.  Page Up takes a picture or video.";
+        void Hint() => F<TextBlock>("KeyHint").Text = "Ctrl + Alt + 1 opens Sunday anywhere.  Page Up takes a picture or video.";
 
         bool making; bool sure;
         void OpenNamer(bool fresh) {
@@ -398,7 +405,7 @@ namespace OneTap {
             if (busy) return;
             var on = Enumerable.Range(0, 4).Where(cfg.Active).ToList();
             if (on.Count == 0) { Say("Tap the tile first and choose what goes there.", true); if (quiet) { w.Show(); w.Activate(); } return; }
-            busy = true; ClosePicker(); CloseNamer(); Lock(true);
+            busy = true; w.Topmost = false; ClosePicker(); CloseNamer(); Lock(true);
             var go = F<Button>("Go"); go.Content = "Setting up\u2026";
             var names = on.Select(i => cfg.Slots[i].Label).ToList();
             Say("Opening " + (names.Count == 1 ? names[0] : string.Join(", ", names.Take(names.Count - 1)) + " and " + names.Last()) + ".");

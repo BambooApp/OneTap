@@ -38,16 +38,15 @@ New-Item -Force 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' | Out-Null; Set-ItemPro
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
 
 
-"=== 0 $mode"; Get-Service Audiosrv | % { "audio service: $($_.Status)" }
-Set-Content $dir\settings.txt 'tray=1'
+"=== 0"
+Set-Content "$HOME\Desktop\My notes.txt" 'hello'; Start-Process notepad "`"$HOME\Desktop\My notes.txt`""; Start-Sleep 2
+@('tray=1','reuse=1','at=0','setup=Work','count=1',"slot0=notepad`t0`t",'setup=Study','count=2',"slot0=app`t0`t$env:WINDIR\System32\charmap.exe","slot1=notepad`t0`t") | Set-Content $dir\settings.txt
 Start-Process $exe '--tray'; Start-Sleep 6
-# a black window that turns white at the very moment a tone starts
-$f = New-Object Windows.Forms.Form; $f.FormBorderStyle='None'; $f.StartPosition='Manual'; $f.Bounds='100,250,500,300'; $f.BackColor='Black'; $f.TopMost=$true; $f.Show(); [Windows.Forms.Application]::DoEvents()
-$n=48000; $ms=New-Object IO.MemoryStream; $w=New-Object IO.BinaryWriter $ms; $w.Write([Text.Encoding]::ASCII.GetBytes('RIFF')); $w.Write([int](36+$n*2)); $w.Write([Text.Encoding]::ASCII.GetBytes('WAVEfmt ')); $w.Write(16); $w.Write([int16]1); $w.Write([int16]1); $w.Write(48000); $w.Write(96000); $w.Write([int16]2); $w.Write([int16]16); $w.Write([Text.Encoding]::ASCII.GetBytes('data')); $w.Write([int]($n*2)); for($i=0;$i -lt $n;$i++){ $w.Write([int16](12000*[math]::Sin(2*[math]::PI*440*$i/48000))) }; $ms.Position=0
-$p = New-Object Media.SoundPlayer $ms; $p.Load()
-Key 0x21; Start-Sleep 1; Mouse 575 80; Down; Up; Start-Sleep 1; Drag 110 260 590 540; Start-Sleep 3
-1..3 | % { $f.BackColor='White'; $f.Refresh(); try { $p.Play() } catch { "$_" }; [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 1000; $f.BackColor='Black'; $f.Refresh(); Start-Sleep -Milliseconds 1500 }
-Key 0x21; Start-Sleep 5; Shot "V-$mode"; $f.Close()
-Get-ChildItem ([Environment]::GetFolderPath('MyVideos')+'\Screen recordings') | Sort-Object LastWriteTime | Select-Object -Last 1 | % { "$($_.Name) $($_.Length)"; Copy-Item $_.FullName "$out\film-$mode.mp4" }
-Get-Content $log; if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }
-Get-Process OneTap -ErrorAction SilentlyContinue | Stop-Process; Stop-Transcript | Out-Null
+$f = New-Object Windows.Forms.Form; $f.Text='Always on top'; $f.StartPosition='Manual'; $f.Bounds='0,0,1024,720'; $f.BackColor='Maroon'; $f.TopMost=$true; $f.Show(); $f.Activate(); [Windows.Forms.Application]::DoEvents(); Start-Sleep 1
+function Top { ([U]::List() -split "`n")[0] }
+"start: $(Top)"; Combo 0x31; Start-Sleep 2; "after key: $(Top)"; Shot 'T1'
+Combo 0x31; Start-Sleep 1; "again: $(Top)"; Combo 0x31; Start-Sleep 2; $f.Close(); [Windows.Forms.Application]::DoEvents()
+Combo 0x31; Start-Sleep 1; Combo 0x31; Start-Sleep 1; "open: $(Top)"; Key 0x0D; Start-Sleep 4; 'Enter:'; [U]::List(); Shot 'T2'
+Combo 0x31; Start-Sleep 1; if ((Top) -notmatch 'Sunday') { Combo 0x31; Start-Sleep 1 }; Key 0x32; Start-Sleep 5; 'Key 2:'; [U]::List()
+if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }
+Stop-Transcript | Out-Null
