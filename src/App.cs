@@ -75,7 +75,7 @@ namespace OneTap {
             HwndSource.FromHwnd(hwnd).AddHook(Hook);
             F<TextBlock>("Ver").Text = Updater.Nice(Updater.Mine);
             if (test) {
-                foreach (var x in new[] { "card.xaml", "draw.xaml", "rec.xaml", "music.xaml", "clips.xaml", "ask.xaml" }) using (var s = asm.GetManifestResourceStream(x)) XamlReader.Load(s);
+                foreach (var x in new[] { "card.xaml", "draw.xaml", "rec.xaml", "music.xaml", "musicrow.xaml", "clips.xaml", "ask.xaml" }) using (var s = asm.GetManifestResourceStream(x)) XamlReader.Load(s);
                 Refresh(); return;
             }
             Undo.Load();

@@ -7,21 +7,6 @@
   </Window.Resources>
   <Grid Margin="12">
     <Border CornerRadius="24" Background="#161618" BorderBrush="#2F2F35" BorderThickness="1"><Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="3" Direction="270" Opacity="0.5" Color="Black"/></Border.Effect></Border>
-    <StackPanel Orientation="Horizontal" Margin="9,9,10,9">
-      <Border x:Name="Grab" Background="Transparent" Cursor="Hand" ToolTip="Drag to move. Click to open the player.">
-        <StackPanel Orientation="Horizontal">
-          <Grid Width="50" Height="50"><Border CornerRadius="15" Background="#2C2C31"/><Path x:Name="Note" Data="M8,20 A4,3.4 0 1 1 7.9,16.6 V3 L20,0 V17 A4,3.4 0 1 1 16,13.6" Stroke="#A7A7AD" StrokeThickness="2.2" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            <Image x:Name="Art" Stretch="UniformToFill" Width="50" Height="50"><Image.Clip><RectangleGeometry Rect="0,0,50,50" RadiusX="15" RadiusY="15"/></Image.Clip></Image></Grid>
-          <StackPanel Width="164" Margin="12,0,8,0" VerticalAlignment="Center">
-            <TextBlock x:Name="Title" FontWeight="Bold" FontSize="15" TextTrimming="CharacterEllipsis"/>
-            <TextBlock x:Name="Artist" Foreground="#A7A7AD" FontSize="13" TextTrimming="CharacterEllipsis" Margin="0,1,0,5"/>
-            <Border x:Name="Line" Height="3" CornerRadius="1.5" Background="#34343A"><Border x:Name="Done" Height="3" CornerRadius="1.5" Background="#1ED760" HorizontalAlignment="Left" Width="0"/></Border>
-          </StackPanel></StackPanel></Border>
-      <Button x:Name="Prev" ToolTip="Back" AutomationProperties.Name="Back"><Path Data="M0,0 V14 M13,0 L3,7 L13,14 Z" Width="15" Height="16" Stretch="Fill" Fill="White" Stroke="White" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Button>
-      <Button x:Name="Play" Width="46" Height="46" Margin="2,0"><Button.Template><ControlTemplate TargetType="Button"><Border x:Name="b" Background="White" CornerRadius="23"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#1ED760"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Button.Template><Path x:Name="PlayIcon" Data="M0,0 L14,8 L0,16 Z" Width="16" Height="18" Margin="4,0,0,0" Stretch="Fill" Fill="#0B0B0C" Stroke="#0B0B0C" StrokeThickness="2" StrokeLineJoin="Round"/></Button>
-      <Button x:Name="Next" ToolTip="Next" AutomationProperties.Name="Next"><Path Data="M0,0 L10,7 L0,14 Z M13,0 V14" Width="15" Height="16" Stretch="Fill" Fill="White" Stroke="White" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Button>
-      <Button x:Name="Off" Width="26" Height="26" Margin="4,0,0,0" ToolTip="Turn the music bar off" AutomationProperties.Name="Turn the music bar off"><Path Data="M0,0 L8,8 M8,0 L0,8" Width="10" Height="10" Stretch="Fill" Stroke="#8A8A90" StrokeThickness="1.6"/></Button>
-    </StackPanel>
+    <StackPanel x:Name="Rows" Margin="0,5"/>
   </Grid>
 </Window>

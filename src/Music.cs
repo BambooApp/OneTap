@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -25,34 +26,45 @@ namespace OneTap {
         [DllImport("user32")] static extern int SetWindowLongW(IntPtr h, int i, int v);
         [DllImport("user32")] static extern IntPtr GetForegroundWindow();
 
-        readonly Window w; readonly IntPtr hwnd; readonly Config cfg; readonly DispatcherTimer tick; readonly Action off;
-        T F<T>(string n) where T : class => (T)w.FindName(n);
-        GlobalSystemMediaTransportControlsSessionManager all; GlobalSystemMediaTransportControlsSession now; string song = null, app = ""; bool looking, placed, moving;
+        readonly Window w; readonly IntPtr hwnd; readonly Config cfg; readonly DispatcherTimer tick; readonly Action off; readonly StackPanel box;
+        readonly List<Row> rows = new List<Row>(); GlobalSystemMediaTransportControlsSessionManager all; bool looking, placed, moving, told;
+
+        /// One thing that plays: its picture, its name, its own three buttons.
+        class Row {
+            public string App, Song; public FrameworkElement View; public GlobalSystemMediaTransportControlsSession At; public DateTime Heard = DateTime.UtcNow; public int Late;
+            public T F<T>(string n) where T : class => (T)View.FindName(n);
+        }
 
         public Music(Config c, Action turnedOff) {
             cfg = c; off = turnedOff;
             using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("music.xaml")) w = (Window)XamlReader.Load(s);
             Look.Apply(w); hwnd = new WindowInteropHelper(w).EnsureHandle(); SetWindowLongW(hwnd, -20, GetWindowLongW(hwnd, -20) | 0x08000080); // never takes the keyboard, not in Alt+Tab
-            Press("Prev", s => s.TrySkipPreviousAsync()); Press("Play", s => s.TryTogglePlayPauseAsync()); Press("Next", s => s.TrySkipNextAsync());
-            F<Button>("Off").Click += (_, __) => { cfg.Music = false; cfg.Save(); Hide(); off(); };
-            var grab = F<Border>("Grab"); System.Drawing.Point from = default; RECT start = default; bool held = false;
+            box = (StackPanel)w.FindName("Rows"); w.SizeChanged += (_, e) => { if (placed && e.PreviousSize.Height > 0) Grown(); };
+            tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) }; tick.Tick += (_, __) => Update();
+        }
+
+        Row Make(string app) {
+            var o = new Row { App = app }; using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("musicrow.xaml")) o.View = (FrameworkElement)XamlReader.Load(s);
+            Press(o, "Prev", s => s.TrySkipPreviousAsync()); Press(o, "Play", s => s.TryTogglePlayPauseAsync()); Press(o, "Next", s => s.TrySkipNextAsync());
+            o.F<Button>("Off").Click += (_, __) => { cfg.Music = false; cfg.Save(); Hide(); off(); };
+            var grab = o.F<Border>("Grab"); System.Drawing.Point from = default; RECT start = default; bool held = false;
             grab.MouseLeftButtonDown += (_, e) => { from = System.Windows.Forms.Cursor.Position; Native.GetWindowRect(hwnd, out start); held = true; moving = false; grab.CaptureMouse(); e.Handled = true; };
             grab.MouseMove += (_, __) => {
                 if (!held) return; var p = System.Windows.Forms.Cursor.Position; int dx = p.X - from.X, dy = p.Y - from.Y;
                 if (moving || Math.Abs(dx) + Math.Abs(dy) > 5) { moving = true; Native.SetWindowPos(hwnd, IntPtr.Zero, start.L + dx, start.T + dy, 0, 0, 0x15); }
             };
-            grab.MouseLeftButtonUp += (_, __) => { if (!held) return; held = false; grab.ReleaseMouseCapture(); if (moving) { moving = false; Dropped(); } else OpenPlayer(); };
+            grab.MouseLeftButtonUp += (_, __) => { if (!held) return; held = false; grab.ReleaseMouseCapture(); if (moving) { moving = false; Dropped(); } else OpenPlayer(o); };
             grab.LostMouseCapture += (_, __) => { if (held) { held = false; if (moving) { moving = false; Dropped(); } } };
-            tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) }; tick.Tick += (_, __) => Update(); 
+            return o;
         }
 
         public void Start() => tick.Start(); // the first look comes once the app is up
         public void Stop() { tick.Stop(); Hide(); }
         void Hide() { if (w.IsVisible) w.Hide(); }
 
-        void Press(string n, Func<GlobalSystemMediaTransportControlsSession, IAsyncOperation<bool>> act) => F<Button>(n).Click += async (_, __) => {
-            var s = now; if (s == null) return;
-            if (n == "Play") Icon(F<System.Windows.Shapes.Path>("PlayIcon").Tag as string != "playing"); // answer the finger at once
+        void Press(Row o, string n, Func<GlobalSystemMediaTransportControlsSession, IAsyncOperation<bool>> act) => o.F<Button>(n).Click += async (_, __) => {
+            var s = o.At; if (s == null) return;
+            if (n == "Play") Icon(o, o.F<System.Windows.Shapes.Path>("PlayIcon").Tag as string != "playing"); // answer the finger at once
             try { await Wait(act(s)); } catch (Exception e) { Config.Log(e); } await Task.Delay(180); Update();
         };
 
@@ -67,27 +79,49 @@ namespace OneTap {
             if (looking || moving) return; looking = true;
             try {
                 if (all == null) all = await Wait(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
-                var list = all.GetSessions().ToList(); bool Plays(GlobalSystemMediaTransportControlsSession x) => x.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-                bool Spot(GlobalSystemMediaTransportControlsSession x) => x.SourceAppUserModelId.IndexOf("spotify", StringComparison.OrdinalIgnoreCase) >= 0;
-                var s = list.FirstOrDefault(x => Spot(x) && Plays(x)) ?? list.FirstOrDefault(Plays) ?? list.FirstOrDefault(Spot) ?? all.GetCurrentSession();
-                if (s == null) { now = null; song = null; Hide(); return; }
-                now = s; app = s.SourceAppUserModelId; var p = await Wait(s.TryGetMediaPropertiesAsync());
-                if (string.IsNullOrEmpty(p?.Title)) { Hide(); return; }
-                string key = app + "|" + p.Title + "|" + p.Artist;
-                Icon(Plays(s)); var t = s.GetTimelineProperties(); double total = (t.EndTime - t.StartTime).TotalSeconds, at = (t.Position - t.StartTime).TotalSeconds;
-                if (Plays(s) && t.LastUpdatedTime.Year > 2000) at += (DateTimeOffset.Now - t.LastUpdatedTime).TotalSeconds;
-                F<Border>("Done").Width = total > 1 ? Math.Max(0, Math.Min(1, at / total)) * F<Border>("Line").ActualWidth : 0;
-                if (key != song) {
-                    F<TextBlock>("Title").Text = p.Title; F<TextBlock>("Artist").Text = string.IsNullOrEmpty(p.Artist) ? "Playing now" : p.Artist; w.ToolTip = null;
-                    var art = await Art(p.Thumbnail); F<Image>("Art").Source = art; F<UIElement>("Note").Visibility = art == null ? Visibility.Visible : Visibility.Collapsed;
-                    song = key; // art that comes late is picked up below
-                    late = art == null ? 6 : 0;
-                } else if (late > 0) { late--; var art = await Art(p.Thumbnail); if (art != null) { late = 0; F<Image>("Art").Source = art; F<UIElement>("Note").Visibility = Visibility.Collapsed; } }
+                var list = all.GetSessions().GroupBy(x => x.SourceAppUserModelId).Select(g => g.OrderBy(x => Plays(x) ? 0 : 1).First()).ToList();
+                foreach (var s in list) if (Plays(s)) { var o = rows.FirstOrDefault(x => x.App == s.SourceAppUserModelId); if (o == null) rows.Add(o = Make(s.SourceAppUserModelId)); o.Heard = DateTime.UtcNow; }
+                // Something you paused stays for two minutes, so you can start it again. The last one stays as long as it's open.
+                rows.RemoveAll(o => list.All(x => x.SourceAppUserModelId != o.App)); bool any = list.Any(Plays);
+                var latest = rows.OrderByDescending(o => o.Heard).FirstOrDefault(); rows.RemoveAll(o => o != latest && DateTime.UtcNow - o.Heard > TimeSpan.FromMinutes(2));
+                if (rows.Count == 0) { var s = list.FirstOrDefault(x => Spot(x.SourceAppUserModelId)) ?? all.GetCurrentSession(); if (s != null) rows.Add(Make(s.SourceAppUserModelId)); }
+                foreach (var o in rows.ToList()) { o.At = list.FirstOrDefault(x => x.SourceAppUserModelId == o.App); if (o.At == null || !await Fill(o)) rows.Remove(o); }
+                var show = rows.OrderBy(o => Spot(o.App) ? 0 : 1).Take(3).Select(o => o.View).ToList();
+                if (!show.SequenceEqual(box.Children.Cast<FrameworkElement>())) {
+                    var fresh = show.Where(v => !box.Children.Contains(v)).ToList(); box.Children.Clear(); foreach (var v in show) box.Children.Add(v);
+                    for (int i = 0; i < show.Count; i++) ((UIElement)show[i].FindName("Off")).Visibility = i == 0 ? Visibility.Visible : Visibility.Hidden; // one way to close it, not three
+                    if (SystemParameters.ClientAreaAnimation && w.IsVisible) foreach (var v in fresh) v.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)));
+                }
+                if (show.Count == 0) { Hide(); return; }
                 if (!cfg.Music || Covered()) Hide(); else if (!w.IsVisible) Appear();
-            } catch (Exception e) { if (!told) { told = true; Config.Log(e); } all = null; Hide(); }
+            } catch (Exception e) { if (!told) { told = true; Config.Log(e); } all = null; try { Hide(); } catch (InvalidOperationException) { } }
             finally { looking = false; }
         }
-        int late; bool told;
+
+        static bool Plays(GlobalSystemMediaTransportControlsSession x) => x.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+        static bool Spot(string app) => app.IndexOf("spotify", StringComparison.OrdinalIgnoreCase) >= 0;
+
+        /// False when it has nothing to show.
+        async Task<bool> Fill(Row o) {
+            var s = o.At; var p = await Wait(s.TryGetMediaPropertiesAsync()); if (string.IsNullOrEmpty(p?.Title)) return false;
+            bool on = Plays(s); Icon(o, on); var t = s.GetTimelineProperties(); double total = (t.EndTime - t.StartTime).TotalSeconds, at = (t.Position - t.StartTime).TotalSeconds;
+            if (on && t.LastUpdatedTime.Year > 2000) at += (DateTimeOffset.Now - t.LastUpdatedTime).TotalSeconds;
+            o.F<Border>("Done").Width = total > 1 ? Math.Max(0, Math.Min(1, at / total)) * 164 : 0;
+            string key = p.Title + "|" + p.Artist; bool fresh = key != o.Song;
+            if (fresh) { o.Song = key; o.Late = 6; o.F<TextBlock>("Title").Text = p.Title; o.F<TextBlock>("Artist").Text = string.IsNullOrEmpty(p.Artist) ? "Playing now" : p.Artist; }
+            if (o.Late > 0) { // the picture often comes a moment after the name
+                o.Late--; var art = await Art(p.Thumbnail); if (art != null) o.Late = 0;
+                if (art != null || fresh) { o.F<Image>("Art").Source = art; o.F<UIElement>("Note").Visibility = art == null ? Visibility.Visible : Visibility.Collapsed; }
+            }
+            return true;
+        }
+
+        /// Another row came or went: near the bottom it grows upward, so it never leaves the screen.
+        void Grown() {
+            Native.GetWindowRect(hwnd, out var r); var s = Native.Screens().OrderBy(q => Math.Abs((q.Work.L + q.Work.R) / 2 - (r.L + r.R) / 2)).First().Work; bool low = seat.B > 0 && (seat.T + seat.B) / 2 > (s.T + s.B) / 2;
+            int y = Math.Max(s.T, Math.Min(low ? seat.B - r.H : r.T, s.B - r.H)); Native.SetWindowPos(hwnd, IntPtr.Zero, r.L, y, 0, 0, 0x15); Native.GetWindowRect(hwnd, out seat);
+        }
+        RECT seat;
 
         static async Task<BitmapSource> Art(IRandomAccessStreamReference r) {
             if (r == null) return null;
@@ -101,9 +135,9 @@ namespace OneTap {
             } catch (Exception) { return null; }
         }
 
-        void Icon(bool playing) { var p = F<System.Windows.Shapes.Path>("PlayIcon"); p.Tag = playing ? "playing" : "paused"; p.Data = Geometry.Parse(playing ? "M0,0 H4 V14 H0 Z M8,0 H12 V14 H8 Z" : "M0,0 L14,8 L0,16 Z"); p.Width = playing ? 14 : 16; p.Height = playing ? 16 : 18;
+        static void Icon(Row o, bool playing) { var p = o.F<System.Windows.Shapes.Path>("PlayIcon"); p.Tag = playing ? "playing" : "paused"; p.Data = Geometry.Parse(playing ? "M0,0 H4 V14 H0 Z M8,0 H12 V14 H8 Z" : "M0,0 L14,8 L0,16 Z"); p.Width = playing ? 14 : 16; p.Height = playing ? 16 : 18;
             p.Margin = new Thickness(playing ? 0 : 4, 0, 0, 0); // a triangle is heavier on its left: 2 to the right puts its weight on the middle
-            F<Button>("Play").ToolTip = playing ? "Pause" : "Play"; System.Windows.Automation.AutomationProperties.SetName(F<Button>("Play"), playing ? "Pause" : "Play"); }
+            o.F<Button>("Play").ToolTip = playing ? "Pause" : "Play"; System.Windows.Automation.AutomationProperties.SetName(o.F<Button>("Play"), playing ? "Pause" : "Play"); }
 
         /// A film or a game on the whole of this screen: the bar steps aside.
         bool Covered() {
@@ -115,7 +149,7 @@ namespace OneTap {
         void Appear() {
             w.Show(); if (!placed) { placed = true; Native.GetWindowRect(hwnd, out var r); var main = Native.Screens()[0].Work; int x = main.L + 4, y = main.B - r.H - 4; var c = cfg.MusicAt.Split(',');
                 if (c.Length == 2 && int.TryParse(c[0], out int cx) && int.TryParse(c[1], out int cy) && Native.Screens().Any(s => cx + r.W / 2 > s.Work.L && cx + r.W / 2 < s.Work.R && cy + r.H / 2 > s.Work.T && cy + r.H / 2 < s.Work.B)) { x = cx; y = cy; }
-                Native.SetWindowPos(hwnd, new IntPtr(-1), x, y, 0, 0, 0x11); }
+                Native.SetWindowPos(hwnd, new IntPtr(-1), x, y, 0, 0, 0x11); Native.GetWindowRect(hwnd, out seat); }
             if (SystemParameters.ClientAreaAnimation) w.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)));
         }
 
@@ -124,11 +158,11 @@ namespace OneTap {
             Native.GetWindowRect(hwnd, out var r); int mx = (r.L + r.R) / 2, my = (r.T + r.B) / 2;
             var s = Native.Screens().OrderBy(q => Math.Max(0, Math.Max(q.Work.L - mx, mx - q.Work.R)) + Math.Max(0, Math.Max(q.Work.T - my, my - q.Work.B))).First().Work;
             int x = r.L - s.L < 40 ? s.L + 4 : s.R - r.R < 40 ? s.R - r.W - 4 : r.L, y = r.T - s.T < 40 ? s.T + 4 : s.B - r.B < 40 ? s.B - r.H - 4 : r.T;
-            Native.SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, 0x15); cfg.MusicAt = x + "," + y; cfg.Save();
+            Native.SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, 0x15); Native.GetWindowRect(hwnd, out seat); cfg.MusicAt = x + "," + y; cfg.Save();
         }
 
-        void OpenPlayer() {
-            string name = app.ToLowerInvariant().Contains("spotify") ? "spotify" : Path.GetFileNameWithoutExtension(app).ToLowerInvariant(); string title = F<TextBlock>("Title").Text;
+        void OpenPlayer(Row o) { string app = o.App;
+            string name = app.ToLowerInvariant().Contains("spotify") ? "spotify" : Path.GetFileNameWithoutExtension(app).ToLowerInvariant(); string title = o.F<TextBlock>("Title").Text;
             var h = Native.AppWindows().Where(x => { string p = Native.ProcOf(x); return p == name || name.Contains(p) && p.Length > 3; }).OrderBy(x => Native.Title(x).Contains(title) ? 0 : 1).FirstOrDefault();
             if (h != IntPtr.Zero) { if (Native.IsIconic(h)) Native.ShowWindowAsync(h, 9); Native.SetForegroundWindow(h); }
             else if (name == "spotify") try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("spotify:") { UseShellExecute = true })?.Dispose(); } catch (System.ComponentModel.Win32Exception) { }

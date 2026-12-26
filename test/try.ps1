@@ -42,7 +42,13 @@ $n=48000*40; $ms=New-Object IO.MemoryStream; $bw=New-Object IO.BinaryWriter $ms;
 $srv = Start-Process python -PassThru -WindowStyle Hidden -RedirectStandardError "$out\server.log" -ArgumentList '-m','http.server','8123','--bind','127.0.0.1','--directory','test\site'
 Start-Process $chrome '--no-first-run --no-default-browser-check --disable-search-engine-choice-screen --autoplay-policy=no-user-gesture-required --window-position=200,20 --window-size=800,600 --new-window http://127.0.0.1:8123/song.html'; Start-Sleep 12; Set-Content $dir\settings.txt 'tray=1'; 1..1 | % { Get-Process OneTap -ErrorAction SilentlyContinue | Stop-Process; Start-Sleep 1; Start-Process $exe '--tray'; Start-Sleep 7; "start ${_}: running $((Get-Process OneTap -ErrorAction SilentlyContinue).Count), problem $(Test-Path $dir\last-problem.txt)" }; Shot 'M1'
 
-$r = Box 'Music' 'Pause'; "pause box $r"; Shot 'N1'; Tap 'Music' 'Pause'; Mouse 900 20; Start-Sleep 2; Shot 'N2'; $r = Box 'Music' 'Play'; "play box $r"
-Combo 0x42; Start-Sleep 2; Shot 'N3'; Key 0x1B; Start-Sleep 1; Combo 0x31; Start-Sleep 2; Shot 'N4'
-if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; Stop-Process $srv.Id
+New-Item -Force 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' | Out-Null; Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' HideFirstRunExperience 1 -Type DWord
+$edge = (Get-Item 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe').FullName
+Start-Process $edge '--autoplay-policy=no-user-gesture-required --window-position=500,100 --window-size=500,400 --new-window "http://127.0.0.1:8123/song.html?n=Video Two"'; Start-Sleep 14; Shot 'N1'
+$w = $A::RootElement.FindFirst($T::Children, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Music'))); "bar $($w.Current.BoundingRectangle)"
+$b = $w.FindAll($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Pause'))); "pause buttons: $($b.Count)"
+if ($b.Count -gt 1) { $r = $b[1].Current.BoundingRectangle; Mouse ($r.X+23) ($r.Y+23); Down; Up; Start-Sleep 3; Mouse 900 20; Shot 'N2' }
+Get-Process msedge | Stop-Process -Force; Start-Sleep 4; Shot 'N3'; "bar $($w.Current.BoundingRectangle)"
+'server heard:'; Get-Content "$out\server.log" | Select-String 'did' | % { ($_ -split 'GET ')[1] }
+if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; "running $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null

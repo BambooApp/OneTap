@@ -20,6 +20,7 @@
     <EmbeddedResource Include="src/music.xaml" LogicalName="music.xaml" />
     <EmbeddedResource Include="src/clips.xaml" LogicalName="clips.xaml" />
     <EmbeddedResource Include="src/ask.xaml" LogicalName="ask.xaml" />
+    <EmbeddedResource Include="src/musicrow.xaml" LogicalName="musicrow.xaml" />
     <EmbeddedResource Include="onetap.ico" LogicalName="onetap.ico" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.19041.1" PrivateAssets="all" ExcludeAssets="runtime" />
