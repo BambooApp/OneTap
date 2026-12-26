@@ -42,10 +42,13 @@ New-Item -Force 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' | Out-Null; Set-ItemPro
 Invoke-WebRequest 'https://download.scdn.co/SpotifyFullSetupX64.exe' -OutFile sp.exe -UseBasicParsing; "installer $((Get-Item sp.exe).Length)"
 Start-Process .\sp.exe -ArgumentList '/extract',"$env:APPDATA\Spotify" -Wait; "spotify there: $(Test-Path $env:APPDATA\Spotify\Spotify.exe)"
 Start-Process $chrome '--no-first-run --no-default-browser-check --disable-search-engine-choice-screen --new-window https://appbamboo.co'; Start-Sleep 6
-# Spotify on top at 37 percent with the browser under it, as on his screen; on this 720 tall screen that is far below its 600
-@('tray=1','reuse=1','at=0','setup=Work','count=4','split=0.5|0.5|0.366',"slot0=notepad`t0`t","slot1=spotify`t0`t","slot2=web`t0`thttps://appbamboo.co/","slot3=app`t0`t$env:WINDIR\System32\charmap.exe") | Set-Content $dir\settings.txt
-Start-Process $exe '--tray'; Start-Sleep 5; Start-Process $exe '--go'; Start-Sleep 22; 'first:'; [U]::List(); Get-Content $log; Shot 'Z1'
-Mouse 760 120; Down; Up; Start-Sleep 3; 'after clicking on Spotify:'; [U]::List() -split "`n" | Select-String -Pattern 'spotify|Bamboo'; Shot 'Z2'
-Start-Process $exe '--go'; Start-Sleep 6; 'second tap:'; [U]::List() -split "`n" | Select-String -Pattern 'spotify|Bamboo'
-if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }
+
+New-Item -ItemType Directory -Force "$out\sp" | Out-Null
+Get-ChildItem "$env:APPDATA\Spotify\Apps" | % { "$($_.Name) $($_.Length)" }
+Copy-Item "$env:APPDATA\Spotify\Apps\*.spa" $env:TEMP; Get-ChildItem $env:TEMP\*.spa | % { $z=$_.FullName -replace 'spa$','zip'; Move-Item $_.FullName $z -Force; Expand-Archive $z "$env:TEMP\x-$($_.BaseName)" -Force }
+Get-ChildItem "$env:TEMP\x-*" -Recurse -Include *.css,index.html | Where-Object { $_.Length -lt 3000000 } | % { Copy-Item $_.FullName "$out\sp\$($_.Directory.Name)-$($_.Name)" }
+Start-Process "$env:APPDATA\Spotify\Spotify.exe"; Start-Sleep 14; State 'spotify'; Shot 'Q0'
+function Ctrl($k) { [U]::keybd_event(0x11,0,0,[UIntPtr]::Zero); Key $k; [U]::keybd_event(0x11,0,2,[UIntPtr]::Zero); Start-Sleep -Milliseconds 400 }
+Mouse 700 40; Down; Up; 1..3 | % { Ctrl 0xBD }; Start-Sleep 2; Shot 'Q1'; Ctrl 0x30; Start-Sleep 1; Shot 'Q2'; 1..2 | % { Ctrl 0xBD }; Start-Sleep 2
+Get-ChildItem "$env:APPDATA\Spotify\prefs","$env:LOCALAPPDATA\Spotify\prefs" -ErrorAction SilentlyContinue | % { $_.FullName; Get-Content $_ | Select-String 'zoom|window' }
 Stop-Transcript | Out-Null
