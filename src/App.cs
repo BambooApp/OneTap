@@ -78,7 +78,7 @@ namespace OneTap {
             }
             Undo.Load();
             F<Grid>("Bar").MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) w.DragMove(); };
-            w.Deactivated += (_, __) => w.Topmost = false; // on top until you click something else
+            w.Deactivated += (_, __) => { if (!rising) w.Topmost = false; }; // on top until you click something else
             F<Button>("Min").Click += (_, __) => w.WindowState = WindowState.Minimized;
             F<Button>("Close").Click += (_, __) => Hide();
             w.Closing += (_, e) => { e.Cancel = true; Hide(); };
@@ -169,7 +169,16 @@ namespace OneTap {
         public void Show() { look = true; int h = DateTime.Now.Hour; F<TextBlock>("Hello").Text = h < 5 || h >= 18 ? "Good evening" : h < 12 ? "Good morning" : "Good afternoon"; Refresh(); if (news) { news = false; Say("Updated to version " + Updater.Nice(Updater.Mine) + "."); } w.Show(); if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; w.Topmost = true; w.Activate(); F<Button>("Go").Focus(); }
 
         /// Ctrl + Alt + 1: Sunday comes up over everything. Again, and it goes away.
-        void Summon() { if (w.IsActive && w.IsVisible) Hide(); else Show(); }
+        async void Summon() {
+            if (w.IsActive && w.IsVisible) { Hide(); return; }
+            Show(); rising = true;
+            for (int i = 0; i < 6 && w.IsVisible && !busy; i++) { // above other always-on-top windows too, even if they push back
+                w.Topmost = true; Native.SetWindowPos(hwnd, new IntPtr(-1), 0, 0, 0, 0, 0x3); if (!w.IsActive) { Native.SetForegroundWindow(hwnd); w.Activate(); }
+                await Task.Delay(50);
+            }
+            rising = false; if (busy) w.Topmost = false;
+        }
+        bool rising;
 
         void Hide() {
             ClosePicker(); CloseNamer(); w.Hide();

@@ -43,10 +43,11 @@ Set-Content "$HOME\Desktop\My notes.txt" 'hello'; Start-Process notepad "`"$HOME
 @('tray=1','reuse=1','at=0','setup=Work','count=1',"slot0=notepad`t0`t",'setup=Study','count=2',"slot0=app`t0`t$env:WINDIR\System32\charmap.exe","slot1=notepad`t0`t") | Set-Content $dir\settings.txt
 Start-Process $exe '--tray'; Start-Sleep 6
 $f = New-Object Windows.Forms.Form; $f.Text='Always on top'; $f.StartPosition='Manual'; $f.Bounds='0,0,1024,720'; $f.BackColor='Maroon'; $f.TopMost=$true; $f.Show(); $f.Activate(); [Windows.Forms.Application]::DoEvents(); Start-Sleep 1
+function Wait($ms) { $e=(Get-Date).AddMilliseconds($ms); while ((Get-Date) -lt $e) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 15 } }
 function Top { ([U]::List() -split "`n")[0] }
-"start: $(Top)"; Combo 0x31; Start-Sleep 2; "after key: $(Top)"; Shot 'T1'
-Combo 0x31; Start-Sleep 1; "again: $(Top)"; Combo 0x31; Start-Sleep 2; $f.Close(); [Windows.Forms.Application]::DoEvents()
-Combo 0x31; Start-Sleep 1; Combo 0x31; Start-Sleep 1; "open: $(Top)"; Key 0x0D; Start-Sleep 4; 'Enter:'; [U]::List(); Shot 'T2'
+"start: $(Top)"; Combo 0x31; Wait 2000; "after key: $(Top)"; Shot 'T1'
+Combo 0x31; Wait 1000; "again: $(Top)"; Combo 0x31; Wait 1500; "third: $(Top)"; Combo 0x31; Wait 500; $f.Close(); [Windows.Forms.Application]::DoEvents()
+Combo 0x31; Start-Sleep 1; "open: $(Top)"; Key 0x0D; Start-Sleep 4; 'Enter:'; [U]::List(); Shot 'T2'
 Combo 0x31; Start-Sleep 1; if ((Top) -notmatch 'Sunday') { Combo 0x31; Start-Sleep 1 }; Key 0x32; Start-Sleep 5; 'Key 2:'; [U]::List()
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }
 Stop-Transcript | Out-Null
