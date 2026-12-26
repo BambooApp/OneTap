@@ -57,6 +57,7 @@ function Out { Mouse 900 500; Down; Up; Start-Sleep 1 }
 Combo 0x4E; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('half a thought'); Start-Sleep 1; Out; "closed $(-not (There))"; Combo 0x4E; Start-Sleep 1; Shot 'U1'
 $w=$A::RootElement.FindFirst($T::Children, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'My list'))); $r=$w.FindFirst($T::Descendants,(New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Cloud browser opens instantly'))).Current.BoundingRectangle; Mouse ($r.X+20) ($r.Y+8); Down; Up; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait(' now'); Start-Sleep 1; Out; "closed $(-not (There))"; '-- changed, then clicked outside'; L
 Combo 0x4E; Start-Sleep 1; "open $(There)"; Combo 0x4E; Start-Sleep 1; "key closes it $(-not (There))"
+$was = (L) -join '|'; Get-Process OneTap | Stop-Process -Force; Start-Sleep 2; Start-Process $exe '--tray'; Start-Sleep 7; Combo 0x4E; Start-Sleep 2; Shot 'R1'; [Windows.Forms.SendKeys]::SendWait('added after restart{ENTER}'); Start-Sleep 1; $now = (L) -join '|'; "kept all $($now.StartsWith($was))"; '-- after restart'; L; Combo 0x4E; Start-Sleep 1
 Start-Process $exe; Start-Sleep 3; Shot 'D1'
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; "running $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null
