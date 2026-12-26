@@ -63,7 +63,7 @@ namespace OneTap {
         class Match_ { public Item I; public Line L; public double S; }
         List<Match_> Pair(List<Line> lines) {
             var r = new List<Match_>();
-            foreach (var p in all.SelectMany(i => lines.Select(l => new Match_ { I = i, L = l, S = Near(i, l) })).Where(p => p.S >= .34).OrderByDescending(p => p.S)) if (!r.Any(q => q.I == p.I || q.L == p.L)) r.Add(p);
+            foreach (var p in all.SelectMany(i => lines.Select(l => new Match_ { I = i, L = l, S = Near(i, l) })).Where(p => p.S >= .3).OrderByDescending(p => p.S)) if (!r.Any(q => q.I == p.I || q.L == p.L)) r.Add(p);
             return r;
         }
         static void Set(Item i, Line l) {
