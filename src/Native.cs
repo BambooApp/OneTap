@@ -56,13 +56,14 @@ namespace OneTap {
         public static string Title(IntPtr h) { var s = new StringBuilder(512); GetWindowTextW(h, s, 512); return s.ToString(); }
 
         /// Lower-case exe name without extension that owns a window.
-        public static string ProcOf(IntPtr h) {
+        public static string ProcOf(IntPtr h) => Path.GetFileNameWithoutExtension(PathOf(h)).ToLowerInvariant();
+        public static string PathOf(IntPtr h) {
             GetWindowThreadProcessId(h, out uint pid);
             var p = OpenProcess(0x1000, false, pid);
             if (p == IntPtr.Zero) return "";
             try {
                 var s = new StringBuilder(1024); int n = 1024;
-                return QueryFullProcessImageNameW(p, 0, s, ref n) ? Path.GetFileNameWithoutExtension(s.ToString()).ToLowerInvariant() : "";
+                return QueryFullProcessImageNameW(p, 0, s, ref n) ? s.ToString() : "";
             } finally { CloseHandle(p); }
         }
 

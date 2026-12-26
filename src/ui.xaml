@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Sunday" Width="776" Height="840" AllowsTransparency="True" WindowStyle="None" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        Title="Sunday" Width="776" Height="884" AllowsTransparency="True" WindowStyle="None" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
         Background="Transparent" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="15" Foreground="White"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal">
   <Window.Resources>
@@ -60,6 +60,26 @@
       </ControlTemplate></Setter.Value></Setter>
     </Style>
 
+    <Style x:Key="Grip" TargetType="Thumb">
+      <Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="VerticalAlignment" Value="Top"/><Setter Property="Focusable" Value="True"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb">
+        <Grid Background="Transparent"><Border x:Name="b" Background="White" BorderBrush="{StaticResource Ink}" BorderThickness="2" CornerRadius="5" Margin="{TemplateBinding Padding}"/></Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Green}"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Green}"/></Trigger>
+          <Trigger Property="IsDragging" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Green}"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Set" TargetType="RadioButton" BasedOn="{StaticResource Pill}">
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+        <Border x:Name="b" Background="Transparent" BorderBrush="{StaticResource Pill3}" BorderThickness="1.5" CornerRadius="19" Padding="16,8,16,9" Margin="4,0"><ContentPresenter/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Pill2}"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="White"/><Setter TargetName="b" Property="BorderBrush" Value="White"/><Setter Property="Foreground" Value="{StaticResource Night}"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+
     <Style x:Key="Lay" TargetType="RadioButton">
       <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Foreground" Value="White"/><Setter Property="Margin" Value="5,0"/>
       <Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="Bold"/>
@@ -108,7 +128,7 @@
   <Grid x:Name="Root" Margin="28">
     <Border CornerRadius="38" Background="#0B0B0C" BorderBrush="#2A2A2F" BorderThickness="1"><Border.Effect><DropShadowEffect BlurRadius="28" ShadowDepth="6" Direction="270" Opacity="0.5" Color="Black"/></Border.Effect></Border>
     <Grid x:Name="Main">
-      <Grid.RowDefinitions><RowDefinition Height="88"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="88"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <Grid x:Name="Bar" Background="Transparent">
         <StackPanel Margin="32,24,0,0" HorizontalAlignment="Left">
           <TextBlock x:Name="Hello" FontSize="15" Foreground="{StaticResource Soft}"/>
@@ -121,11 +141,10 @@
         </StackPanel>
       </Grid>
 
-      <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center">
+      <StackPanel x:Name="Setups" Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+      <StackPanel Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center">
         <Border x:Name="Bezel" BorderBrush="#2B367F" BorderThickness="2" Background="{StaticResource Ink}" CornerRadius="28" Padding="12">
           <Grid x:Name="Stage" ClipToBounds="True">
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-            <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
             <Rectangle x:Name="D0" Margin="3" RadiusX="16" RadiusY="16" Stroke="#4A56B8" StrokeThickness="2" StrokeDashArray="3 3"/>
             <Rectangle x:Name="D1" Margin="3" RadiusX="16" RadiusY="16" Stroke="#4A56B8" StrokeThickness="2" StrokeDashArray="3 3"/>
             <Rectangle x:Name="D2" Margin="3" RadiusX="16" RadiusY="16" Stroke="#4A56B8" StrokeThickness="2" StrokeDashArray="3 3"/>
@@ -134,18 +153,28 @@
             <Button x:Name="T1" Margin="2" Style="{StaticResource Tile}"/>
             <Button x:Name="T2" Margin="2" Style="{StaticResource Tile}"/>
             <Button x:Name="T3" Margin="2" Style="{StaticResource Tile}"/>
+            <Thumb x:Name="GX" Style="{StaticResource Grip}" Cursor="SizeWE" ToolTip="Drag to make one side bigger. Double-click for equal." AutomationProperties.Name="Left and right size"/>
+            <Thumb x:Name="GL" Style="{StaticResource Grip}" Cursor="SizeNS" ToolTip="Drag to make one bigger. Double-click for equal." AutomationProperties.Name="Top and bottom size, left"/>
+            <Thumb x:Name="GR" Style="{StaticResource Grip}" Cursor="SizeNS" ToolTip="Drag to make one bigger. Double-click for equal." AutomationProperties.Name="Top and bottom size, right"/>
           </Grid>
         </Border>
         <Path Data="M34,0 H96 L102,24 H122 A4,4 0 0 1 122,32 H8 A4,4 0 0 1 8,24 H28 Z" Fill="#1B2460" HorizontalAlignment="Center"/>
         <StackPanel x:Name="Layouts" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0"/>
       </StackPanel>
 
-      <TextBlock x:Name="Status" Grid.Row="2" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="40,12,40,14" FontSize="16" Foreground="{StaticResource Soft}" AutomationProperties.LiveSetting="Polite"/>
-      <StackPanel Grid.Row="3" HorizontalAlignment="Center">
-        <Button x:Name="Go" Style="{StaticResource Go}" Width="300" Height="64" Content="Set up my screen"/>
+      <TextBlock x:Name="Status" Grid.Row="3" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="40,12,40,14" FontSize="16" Foreground="{StaticResource Soft}" AutomationProperties.LiveSetting="Polite"/>
+      <StackPanel Grid.Row="4" HorizontalAlignment="Center">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+          <Button x:Name="Go" Style="{StaticResource Go}" Width="300" Height="64" Content="Set up my screen"/>
+          <Button x:Name="Back" Visibility="Collapsed" Cursor="Hand" Margin="10,0,0,0" ToolTip="Windows return to where they were. Ctrl + Alt + 0" FocusVisualStyle="{StaticResource Focus}"><Button.Template><ControlTemplate TargetType="Button">
+            <Border x:Name="b" Background="{StaticResource Pill2}" CornerRadius="32" Height="64" Padding="24,0,26,0"><StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Path Data="M5,1 L1,5 L5,9 M1,5 H11 A5,5 0 0 1 11,15 H6" Stroke="White" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center"/>
+              <TextBlock Text="Put it back" Foreground="White" FontSize="17" FontWeight="Bold" Margin="11,0,0,1"/></StackPanel></Border>
+            <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Pill3}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Button.Template></Button>
+        </StackPanel>
         <TextBlock x:Name="KeyHint" Text="Ctrl + Alt + 1 does this anywhere.  Page Up takes a screenshot." HorizontalAlignment="Center" Margin="0,8,0,0" FontSize="14" Foreground="{StaticResource Soft}"/>
       </StackPanel>
-      <Grid Grid.Row="4" Margin="32,12,32,24">
+      <Grid Grid.Row="5" Margin="32,12,32,24">
         <StackPanel HorizontalAlignment="Left">
           <CheckBox x:Name="Keep" Style="{StaticResource Switch}" Content="Use what's already open" ToolTip="On: uses tabs, notes and apps you already have open. Off: always opens new ones."/>
           <CheckBox x:Name="Auto" Style="{StaticResource Switch}" Content="Start with Windows"/></StackPanel>
@@ -168,6 +197,23 @@
             <Button x:Name="UseUrl" Grid.Column="1" Style="{StaticResource Choice}" Background="White" Foreground="{StaticResource Night}" Margin="8,0,0,0" Content="Use website" Height="48" Padding="16,0,16,2"/>
           </Grid>
           <TextBlock x:Name="UrlErr" Margin="5,8,0,0" Foreground="#FF8A80" Visibility="Collapsed" Text="That doesn't look like a website. Try something like youtube.com"/>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <Grid x:Name="Namer" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
+      <Rectangle x:Name="Shade2" Fill="#000000" Opacity="0.72" RadiusX="38" RadiusY="38"/>
+      <Border Background="#161618" BorderBrush="#2A2A2F" BorderThickness="1" CornerRadius="30" Padding="28,24,28,28" Width="500" VerticalAlignment="Center" HorizontalAlignment="Center">
+        <StackPanel TextElement.Foreground="White">
+          <DockPanel><Button x:Name="NameClose" DockPanel.Dock="Right" Style="{StaticResource Chrome}" AutomationProperties.Name="Close" ToolTip="Close"><Path Data="M0,0 L11,11 M11,0 L0,11" Stroke="White" StrokeThickness="2"/></Button>
+            <TextBlock x:Name="NameTitle" FontSize="25" FontWeight="ExtraBold" VerticalAlignment="Center"/></DockPanel>
+          <TextBlock x:Name="NameHelp" Foreground="{StaticResource Soft}" Margin="0,4,0,14" TextWrapping="Wrap"/>
+          <UniformGrid x:Name="Ideas" Columns="2" Margin="-5,0,-5,12"/>
+          <TextBlock x:Name="NameLabel" Text="Name" FontWeight="Bold" Margin="0,0,0,7"/>
+          <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Border Background="{StaticResource Pill2}" CornerRadius="24" Height="48"><TextBox x:Name="NameBox" MaxLength="14" BorderThickness="0" Background="Transparent" Foreground="White" CaretBrush="White" FontSize="16" VerticalContentAlignment="Center" Margin="16,0" AutomationProperties.Name="Setup name"/></Border>
+            <Button x:Name="NameOk" Grid.Column="1" Style="{StaticResource Choice}" Background="White" Foreground="{StaticResource Night}" Margin="8,0,0,0" Height="48" Padding="20,0,20,2"/></Grid>
+          <Button x:Name="NameDel" Style="{StaticResource Quiet}" Foreground="#FF8A80" HorizontalAlignment="Left" Margin="0,18,0,0" Content="Delete this setup"/>
         </StackPanel>
       </Border>
     </Grid>

@@ -40,6 +40,8 @@ namespace OneTap {
             return IntPtr.Zero;
         }
 
+        public static bool Shows(IntPtr h, string host) { try { return Same(Host(Read(h, CancellationToken.None)), host); } catch (Exception e) when (Gone(e)) { return false; } }
+
         static bool Gone(Exception e) => e is ElementNotAvailableException || e is InvalidOperationException || e is System.Runtime.InteropServices.COMException || e is TimeoutException || e is ElementNotEnabledException || e is ArgumentException;
 
         /// Walks the browser's own frame only. Never goes into the page itself.

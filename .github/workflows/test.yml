@@ -7,7 +7,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: dotnet build -c Release -p:Version=9.0.0
+      - run: dotnet build -c Release -p:Version=9.0.0 -p:TestFeed=1
       - run: powershell -ExecutionPolicy Bypass -File test/try.ps1
       - if: always()
         shell: bash

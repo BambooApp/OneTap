@@ -15,6 +15,8 @@
     <EmbeddedResource Include="src/Figtree-Regular.ttf" LogicalName="Figtree-Regular.ttf" />
     <EmbeddedResource Include="src/Figtree-Bold.ttf" LogicalName="Figtree-Bold.ttf" />
     <EmbeddedResource Include="src/Figtree-ExtraBold.ttf" LogicalName="Figtree-ExtraBold.ttf" />
+    <EmbeddedResource Include="src/draw.xaml" LogicalName="draw.xaml" />
+    <EmbeddedResource Include="src/rec.xaml" LogicalName="rec.xaml" />
     <EmbeddedResource Include="onetap.ico" LogicalName="onetap.ico" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <Reference Include="PresentationCore" /><Reference Include="PresentationFramework" /><Reference Include="WindowsBase" />

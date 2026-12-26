@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>Bamboo</title><body style="font:24px sans-serif;background:#111;color:#fff;padding:30px">
+<h2>Pretend Bamboo chat</h2><textarea id="cin" placeholder="Ask for anything" style="width:90%;height:60px"></textarea><div id="got">nothing yet</div><script>
+// same rule as Bamboo's own page
+addEventListener("paste", (e) => { const d = e.clipboardData, items = [...d.items].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter(Boolean), all = items.length ? items : [...d.files]; const words = (d.getData("text/plain") || "").trim();
+  const s = "files: " + all.map((f) => f.type + " " + f.name + " " + f.size).join("; ") + " words: " + words.length; document.getElementById("got").textContent = s; fetch("/got?" + encodeURIComponent(s));
+  for (const f of all) if (f.type.startsWith("image/")) { const i = new Image(); i.src = URL.createObjectURL(f); i.style.maxHeight = "260px"; document.body.append(i); } });
+</script>

@@ -31,8 +31,9 @@ namespace OneTap {
         public List<int> Run(Action<int, bool> landed) {
             Config.Note(null); Config.Note("start, apps: " + cfg.Count + ", use what is open: " + cfg.Reuse);
             var area = cfg.PickScreen(Native.Screens()).Work;
-            int n = cfg.Count, sx = area.L + area.W / 2, sl = area.T + area.H / 2, sr = sl;
+            int n = cfg.Count, sx = area.L + (int)(area.W * cfg.Now.X), sl = area.T + (int)(area.H * cfg.Now.L), sr = area.T + (int)(area.H * cfg.Now.R);
             var rects = Layout(n, area, sx, sl, sr);
+            Undo.Look();
             var wins = new IntPtr[4]; var on = Enumerable.Range(0, 4).Where(cfg.Active).ToArray();
             var plans = cfg.Slots.Select((s, i) => { try { return cfg.Active(i) ? MakePlan(s) : null; } catch (Exception e) { Config.Log(e); return null; } }).ToArray();
             otherProcs = new HashSet<string>(plans.Where(p => p != null && !p.AnyNew).Select(p => p.Proc));
@@ -44,6 +45,7 @@ namespace OneTap {
                 bool ok = false;
                 try {
                     if (wins[i] == IntPtr.Zero && plans[i] != null) wins[i] = OpenNew(plans[i]);
+                    if (wins[i] != IntPtr.Zero) Undo.Moving(wins[i]);
                     ok = wins[i] != IntPtr.Zero && Place(wins[i], rects[i]);
                 } catch (Exception e) { Config.Log(e); }
                 Config.Note($"tile {i}: {(ok ? "in place" : "failed")}");
@@ -64,8 +66,8 @@ namespace OneTap {
                 }
                 if (n > 2) { if (Big(2, false)) nr = area.B - v[2].H; else if (Big(1, false)) nr = area.T + v[1].H; }
                 if (n > 3) { if (Big(3, false)) nl = area.B - v[3].H; else if (Big(0, false)) nl = area.T + v[0].H; }
-                nx = Clamp(nx, area.L + area.W / 4, area.R - area.W / 4);
-                nl = Clamp(nl, area.T + area.H / 4, area.B - area.H / 4); nr = Clamp(nr, area.T + area.H / 4, area.B - area.H / 4);
+                nx = Clamp(nx, area.L + area.W * 3 / 20, area.R - area.W * 3 / 20);
+                nl = Clamp(nl, area.T + area.H * 3 / 20, area.B - area.H * 3 / 20); nr = Clamp(nr, area.T + area.H * 3 / 20, area.B - area.H * 3 / 20);
                 if (nx == sx && nl == sl && nr == sr) break;
                 sx = nx; sl = nl; sr = nr; rects = Layout(n, area, sx, sl, sr);
             }
@@ -75,7 +77,8 @@ namespace OneTap {
                 if (Alive(wins[i])) cfg.Slots[i].LastWindow = wins[i].ToInt64();
                 else failed.Add(i);
             }
-            cfg.Save();
+            foreach (int i in on) if (Alive(wins[i])) Undo.Moved(wins[i]);
+            Undo.Save(); cfg.Save();
             return failed;
         }
 
@@ -188,7 +191,7 @@ namespace OneTap {
             return new Plan { Proc = name, File = exe, Args = (fox ? "-new-window " : "--new-window ") + "\"" + url + "\"", Reuse = reuse, Host = site, Likely = likely };
         }
 
-        static string DefaultBrowser() {
+        internal static string DefaultBrowser() {
             try {
                 using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice")) {
                     if (k?.GetValue("ProgId") is string id)

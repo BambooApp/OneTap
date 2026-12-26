@@ -22,6 +22,7 @@ namespace OneTap {
     static class Program {
         [STAThread]
         static int Main(string[] args) {
+            AppDomain.CurrentDomain.UnhandledException += (_, e) => { if (e.ExceptionObject is Exception x) Config.Log(x); };
             if (args.Contains("--selftest")) { new UI(new Application(), true); return 77; }
             if (Updater.HandOver(args)) return 0;
             bool go = args.Contains("--go"), tray = args.Contains("--tray");
@@ -33,6 +34,7 @@ namespace OneTap {
                 try { first = one.WaitOne(args.Contains("--updated") ? 10000 : 0); } catch (AbandonedMutexException) { first = true; }
                 if (!first) { (go ? sGo : sShow).Set(); return 0; } // already running: just tell it
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                app.DispatcherUnhandledException += (_, e) => { Config.Log(e.Exception); e.Handled = true; }; // one fault never takes the app down
                 var ui = new UI(app);
                 foreach (var p in new[] { Tuple.Create(sGo, (Action)ui.RunQuiet), Tuple.Create(sShow, (Action)ui.Show) })
                     ThreadPool.RegisterWaitForSingleObject(p.Item1, (_, __) => app.Dispatcher.BeginInvoke(p.Item2), null, -1, false);
@@ -62,6 +64,7 @@ namespace OneTap {
             using (var s = asm.GetManifestResourceStream("onetap.ico")) w.Icon = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             Look.Apply(w);
             tiles = new[] { F<Button>("T0"), F<Button>("T1"), F<Button>("T2"), F<Button>("T3") };
+            grips = new[] { F<Thumb>("GX"), F<Thumb>("GL"), F<Thumb>("GR") };
             BuildLayouts(); FitSmallScreens();
 
             hwnd = new WindowInteropHelper(w).EnsureHandle();
@@ -69,14 +72,21 @@ namespace OneTap {
              Native.DwmSetWindowAttribute(hwnd, 33, ref round, 4);
             HwndSource.FromHwnd(hwnd).AddHook(Hook);
             F<TextBlock>("Ver").Text = Updater.Nice(Updater.Mine);
-            if (test) { Refresh(); return; }
-            if (!Native.RegisterHotKey(hwnd, 1, 0x4003, 0x31)) F<TextBlock>("KeyHint").Text = "Page Up takes a screenshot.";
-
+            if (test) {
+                foreach (var x in new[] { "card.xaml", "draw.xaml", "rec.xaml" }) using (var s = asm.GetManifestResourceStream(x)) XamlReader.Load(s);
+                Refresh(); return;
+            }
+            Undo.Load();
             F<Grid>("Bar").MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) w.DragMove(); };
             F<Button>("Min").Click += (_, __) => w.WindowState = WindowState.Minimized;
             F<Button>("Close").Click += (_, __) => Hide();
             w.Closing += (_, e) => { e.Cancel = true; Hide(); };
             F<Button>("Go").Click += (_, __) => Run(false);
+            F<Button>("Back").Click += (_, __) => PutBack();
+            HookGrips();
+            F<Button>("NameClose").Click += (_, __) => CloseNamer(); F<Rectangle>("Shade2").MouseLeftButtonDown += (_, __) => CloseNamer();
+            F<Button>("NameOk").Click += (_, __) => NameDone(F<TextBox>("NameBox").Text); F<TextBox>("NameBox").KeyDown += (_, e) => { if (e.Key == Key.Enter) NameDone(F<TextBox>("NameBox").Text); };
+            F<Button>("NameDel").Click += (_, __) => DeleteSetup();
             for (int i = 0; i < 4; i++) { int n = i; tiles[i].Click += (_, __) => { if (!busy) Pick(n); }; tiles[i].RenderTransform = new TranslateTransform(); }
 
             var auto = F<CheckBox>("Auto"); auto.IsChecked = Config.StartsWithWindows;
@@ -90,7 +100,7 @@ namespace OneTap {
 
             F<Button>("PickClose").Click += (_, __) => ClosePicker();
             F<Rectangle>("Shade").MouseLeftButtonDown += (_, __) => ClosePicker();
-            w.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && F<Grid>("Picker").IsVisible) { ClosePicker(); e.Handled = true; } };
+            w.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && F<Grid>("Picker").IsVisible) { ClosePicker(); e.Handled = true; } else if (e.Key == Key.Escape && F<Grid>("Namer").IsVisible) { CloseNamer(); e.Handled = true; } };
             F<Button>("UseFile").Click += (_, __) => PickFile();
             for (int i = 0; i < 4; i++) {
                 int n = i; tiles[i].AllowDrop = true;
@@ -106,12 +116,19 @@ namespace OneTap {
             using (var s = asm.GetManifestResourceStream("onetap.ico")) tray.Icon = new System.Drawing.Icon(s, WF.SystemInformation.SmallIconSize);
             tray.MouseClick += (_, e) => { if (e.Button == WF.MouseButtons.Left) RunQuiet(); };
             var m = new WF.ContextMenuStrip();
-            m.Items.Add("Set up my screen", null, (_, __) => RunQuiet());
-            m.Items.Add("Take a screenshot", null, async (_, __) => { await Task.Delay(250); TakeShot(); });
-            m.Items.Add("Open Sunday", null, (_, __) => Show());
-            m.Items.Add("Quit", null, (_, __) => app.Shutdown());
+            void Fill() {
+                m.Items.Clear();
+                for (int i = 0; i < cfg.Setups.Count; i++) { int n = i; m.Items.Add(new WF.ToolStripMenuItem(cfg.Setups.Count == 1 ? "Set up my screen" : cfg.Setups[i].Name, null, (_, __) => RunSetup(n)) { ShortcutKeyDisplayString = "Ctrl+Alt+" + (i + 1), Checked = cfg.Setups.Count > 1 && i == cfg.At }); }
+                if (Undo.Any) m.Items.Add(new WF.ToolStripMenuItem("Put it back", null, (_, __) => PutBack()) { ShortcutKeyDisplayString = "Ctrl+Alt+0" });
+                m.Items.Add(new WF.ToolStripSeparator());
+                if (Recorder.Active) m.Items.Add("Stop filming", null, (_, __) => Recorder.Stop());
+                else m.Items.Add(new WF.ToolStripMenuItem("Take a picture or video", null, async (_, __) => { await Task.Delay(250); TakeShot(); }) { ShortcutKeyDisplayString = "Page Up" });
+                m.Items.Add("Open Sunday", null, (_, __) => Show());
+                m.Items.Add("Quit", null, (_, __) => app.Shutdown());
+            }
+            m.Opening += (_, e) => { Fill(); e.Cancel = false; }; Fill();
             tray.ContextMenuStrip = m;
-            Refresh();
+            Refresh(); HotKeys();
             if (cfg.LastVersion != Updater.Mine.ToString()) { news = cfg.LastVersion != ""; cfg.LastVersion = Updater.Mine.ToString(); cfg.Save(); }
             KeepUpdated();
         }
@@ -127,7 +144,7 @@ namespace OneTap {
                 while (DateTime.UtcNow - lastCheck < TimeSpan.FromMinutes(5) && !(look && DateTime.UtcNow - lastCheck > TimeSpan.FromSeconds(20))) await Task.Delay(500);
             }
             // Switch straight away, unless something is in the middle of happening.
-            while (busy || Shot.Active || F<Grid>("Picker").IsVisible) await Task.Delay(300);
+            while (busy || dragging || Shot.Active || Recorder.Active || Draw.Active || F<Grid>("Picker").IsVisible || F<Grid>("Namer").IsVisible) await Task.Delay(300);
             if (w.IsVisible && w.WindowState == WindowState.Normal) {
                 Say("Updating to version " + Updater.Nice(ready) + "\u2026"); await Task.Delay(700);
                 Native.GetWindowRect(hwnd, out var r); Again = "--updated --at=" + r.L + "," + r.T;
@@ -142,16 +159,16 @@ namespace OneTap {
             if (p.Length == 2 && int.TryParse(p[0], out int x) && int.TryParse(p[1], out int y)) Native.SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, 0x15);
         }
 
-        public void Dispose() { tray.Visible = false; tray.Dispose(); Native.UnregisterHotKey(hwnd, 1); Native.UnregisterHotKey(hwnd, 2); }
-        IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) { if (msg == 0x312) { handled = true; if (wp.ToInt32() == 2) TakeShot(); else RunQuiet(); } return IntPtr.Zero; }
+        public void Dispose() { Recorder.Finish(); tray.Visible = false; tray.Dispose(); for (int i = 2; i < 20; i++) Native.UnregisterHotKey(hwnd, i); }
+        IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) { if (msg == 0x312) { handled = true; int id = wp.ToInt32(); if (id == 2) TakeShot(); else if (id == 10) PutBack(); else RunSetup(id - 11); } return IntPtr.Zero; }
 
         public void Show() { look = true; int h = DateTime.Now.Hour; F<TextBlock>("Hello").Text = h < 5 || h >= 18 ? "Good evening" : h < 12 ? "Good morning" : "Good afternoon"; Refresh(); if (news) { news = false; Say("Updated to version " + Updater.Nice(Updater.Mine) + "."); } w.Show(); if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; w.Activate(); F<Button>("Go").Focus(); }
 
         void Hide() {
-            ClosePicker(); w.Hide();
+            ClosePicker(); CloseNamer(); w.Hide();
             if (cfg.ToldAboutTray) return;
             cfg.ToldAboutTray = true; cfg.Save();
-            tray.ShowBalloonTip(6000, "Sunday is still ready", "Click this icon or press Ctrl + Alt + 1. Right-click it to quit.", WF.ToolTipIcon.None);
+            tray.ShowBalloonTip(6000, "Sunday is still ready", "Click this icon or press Ctrl + Alt + 1. Right-click it for more.", WF.ToolTipIcon.None);
         }
 
         void Say(string s, bool bad = false) { var t = F<TextBlock>("Status"); t.Text = s; t.Foreground = bad ? B("#FFC46B") : B("#A7A7AD"); }
@@ -171,7 +188,7 @@ namespace OneTap {
                 }
             double k = Math.Min(520.0 / s.Work.W, 292.0 / s.Work.H);
             var stage = F<Grid>("Stage"); stage.Width = Math.Round(s.Work.W * k); stage.Height = Math.Round(s.Work.H * k);
-            Arrange();
+            BuildSetups(); Arrange(); Hint();
             if (!busy) Say(all.Count == 1 ? "I only see one screen, so I'll use this one. Plug in the second and I'll switch." : Tip());
         }
 
@@ -193,6 +210,91 @@ namespace OneTap {
             i == 1 ? new[] { 1, 0, 1, count == 2 ? 2 : 1 } :
             i == 2 ? new[] { 1, 1, 1, 1 } : new[] { 0, 1, 1, 1 };
 
+        // ---- saved setups ----
+        void BuildSetups() {
+            var row = F<StackPanel>("Setups"); row.Children.Clear();
+            for (int i = 0; i < cfg.Setups.Count; i++) {
+                int n = i; bool here = i == cfg.At; var name = new TextBlock { Text = cfg.Setups[i].Name };
+                var b = new RadioButton { Style = (Style)w.FindResource("Set"), IsChecked = here, GroupName = "set", Content = name, ToolTip = here ? "Tap to rename or delete" : "Ctrl + Alt + " + (i + 1) + " sets it up right away" };
+                if (here) {
+                    var pen = new System.Windows.Shapes.Path { Data = Geometry.Parse("M1,12 L2,8.6 L9,1.6 L11.4,4 L4.4,11 Z"), Stroke = B("#0B0B0C"), StrokeThickness = 1.6, StrokeLineJoin = PenLineJoin.Round, Margin = new Thickness(9, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = 0.65 };
+                    b.Content = null; b.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { name, pen } };
+                }
+                System.Windows.Automation.AutomationProperties.SetName(b, cfg.Setups[i].Name + (here ? ". Rename or delete" : ""));
+                b.Click += (_, __) => { if (busy) return; if (n == cfg.At) OpenNamer(false); else GoTo(n); };
+                row.Children.Add(b);
+            }
+            if (cfg.Setups.Count < Config.Most) {
+                var add = new Button { Style = (Style)w.FindResource("Quiet"), Content = cfg.Setups.Count < 3 ? "+  New setup" : "+", Margin = new Thickness(4, 0, 4, 0), Padding = new Thickness(0), ToolTip = "Save another screen, like Study or Work" };
+                System.Windows.Automation.AutomationProperties.SetName(add, "New setup"); add.Click += (_, __) => { if (!busy) OpenNamer(true); }; row.Children.Add(add);
+            }
+        }
+
+        void GoTo(int n) {
+            cfg.At = n; cfg.Save(); Refresh(); Say(cfg.Now.Name + " is ready. Press the button to set it up.");
+            if (Motion) for (int i = 0; i < cfg.Count; i++) tiles[i].BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180 + i * 60)));
+        }
+        void RunSetup(int n) { if (busy || n < 0 || n >= cfg.Setups.Count) return; if (n != cfg.At) { cfg.At = n; cfg.Save(); Refresh(); } Run(true); }
+
+        void HotKeys() {
+            for (int i = 0; i <= Config.Most; i++) Native.UnregisterHotKey(hwnd, 10 + i);
+            for (int i = 0; i < cfg.Setups.Count; i++) Native.RegisterHotKey(hwnd, 11 + i, 0x4003, (uint)(0x31 + i));
+            if (Undo.Any) Native.RegisterHotKey(hwnd, 10, 0x4003, 0x30);
+            F<Button>("Back").Visibility = Undo.Any ? Visibility.Visible : Visibility.Collapsed; F<Button>("Go").Width = Undo.Any ? 270 : 300;
+        }
+        void Hint() => F<TextBlock>("KeyHint").Text = "Ctrl + Alt + " + (cfg.At + 1) + " does this anywhere.  Page Up takes a picture or video.";
+
+        bool making; bool sure;
+        void OpenNamer(bool fresh) {
+            making = fresh; sure = false; var ideas = F<UniformGrid>("Ideas"); ideas.Children.Clear();
+            F<TextBlock>("NameTitle").Text = fresh ? "New setup" : "Edit " + cfg.Now.Name;
+            F<TextBlock>("NameHelp").Text = fresh ? "It starts as a copy of this screen. Then tap the tiles to change it." : "Changes to tiles, sizes and screen are saved by themselves.";
+            if (fresh) foreach (var idea in new[] { "Study", "Work", "Chill", "Gaming" }.Where(x => cfg.Setups.All(u => u.Name != x))) {
+                var b = new Button { Style = (Style)w.FindResource("Choice"), Content = idea, Background = B("#232327") }; b.Click += (_, __) => NameDone(idea); ideas.Children.Add(b);
+            }
+            ideas.Visibility = ideas.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            F<TextBlock>("NameLabel").Text = fresh && ideas.Children.Count > 0 ? "Or your own name" : "Name"; F<Button>("NameOk").Content = fresh ? "Create" : "Save name";
+            F<TextBox>("NameBox").Text = fresh ? "" : cfg.Now.Name; var del = F<Button>("NameDel"); del.Content = "Delete this setup"; del.Visibility = !fresh && cfg.Setups.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            var p = F<Grid>("Namer"); p.Visibility = Visibility.Visible; if (Motion) p.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)));
+            if (fresh && ideas.Children.Count > 0) ((Button)ideas.Children[0]).Focus(); else { F<TextBox>("NameBox").Focus(); F<TextBox>("NameBox").SelectAll(); }
+        }
+        void CloseNamer() => F<Grid>("Namer").Visibility = Visibility.Collapsed;
+        void NameDone(string name) {
+            name = name.Trim(); if (name == "") { F<TextBox>("NameBox").Focus(); return; }
+            if (making) { cfg.Setups.Add(cfg.Now.Copy(name)); cfg.At = cfg.Setups.Count - 1; } else cfg.Now.Name = name;
+            cfg.Save(); CloseNamer(); Refresh(); HotKeys(); if (making) Say(name + " is saved. Tap the tiles to change what opens."); F<Button>("Go").Focus();
+        }
+        void DeleteSetup() {
+            if (!sure) { sure = true; F<Button>("NameDel").Content = "Tap again to delete " + cfg.Now.Name; return; }
+            string name = cfg.Now.Name; cfg.Setups.RemoveAt(cfg.At); cfg.At = Math.Max(0, cfg.At - 1); cfg.Save(); CloseNamer(); Refresh(); HotKeys(); Say(name + " is deleted.");
+        }
+
+        async void PutBack() {
+            if (busy || !Undo.Any) return; busy = true;
+            try { await Task.Run(() => Undo.PutBack()); Say("Everything is back where it was."); } catch (Exception e) { Config.Log(e); }
+            busy = false; HotKeys();
+        }
+
+        // ---- dragging the lines between tiles ----
+        Thumb[] grips; bool dragging;
+        void HookGrips() {
+            for (int i = 0; i < 3; i++) {
+                int k = i; var g = grips[i];
+                g.DragStarted += (_, __) => dragging = true;
+                g.DragDelta += (_, __) => { var p = Mouse.GetPosition(F<Grid>("Stage")); Split(k, k == 0 ? p.X / F<Grid>("Stage").Width : p.Y / F<Grid>("Stage").Height, true); };
+                g.DragCompleted += (_, __) => { dragging = false; cfg.Save(); };
+                g.MouseDoubleClick += (_, e) => { Split(k, .5, false); cfg.Save(); e.Handled = true; };
+                g.KeyDown += (_, e) => { int d = e.Key == Key.Left || e.Key == Key.Up ? -1 : e.Key == Key.Right || e.Key == Key.Down ? 1 : 0; if (d == 0) return; Split(k, (k == 0 ? cfg.Now.X : k == 1 ? cfg.Now.L : cfg.Now.R) + d * .05, false); cfg.Save(); e.Handled = true; };
+            }
+        }
+        void Split(int k, double v, bool snap) {
+            if (busy) return; v = Math.Max(.2, Math.Min(.8, v));
+            if (snap) foreach (double s in new[] { .25, 1 / 3.0, .5, 2 / 3.0, .75 }) if (Math.Abs(v - s) < .018) v = s;
+            if (k == 0) cfg.Now.X = v; else if (k == 1) cfg.Now.L = v; else cfg.Now.R = v;
+            Arrange(); int a = (int)Math.Round(v * 100); Say((k == 0 ? "Left " : "Top ") + a + "%, " + (k == 0 ? "right " : "bottom ") + (100 - a) + "%");
+        }
+
+        readonly List<RadioButton> lays = new List<RadioButton>();
         void BuildLayouts() {
             var row = F<StackPanel>("Layouts");
             for (int c = 1; c <= 4; c++) {
@@ -211,17 +313,35 @@ namespace OneTap {
                     int was = cfg.Count; cfg.Count = n; cfg.Save(); Arrange(); Say(Tip());
                     if (Motion) for (int i = was; i < n; i++) tiles[i].BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)));
                 };
-                row.Children.Add(b);
+                row.Children.Add(b); lays.Add(b);
             }
         }
         static void Put(UIElement e, int[] s) { Grid.SetColumn(e, s[0]); Grid.SetRow(e, s[1]); Grid.SetColumnSpan(e, s[2]); Grid.SetRowSpan(e, s[3]); }
 
+        /// Where tile i sits on the little monitor, 0 to 1.
+        Rect Place(int i) {
+            int n = cfg.Count; double x = n == 1 ? 1 : cfg.Now.X, l = n == 4 ? cfg.Now.L : 1, t = n >= 3 ? cfg.Now.R : 1;
+            return i == 0 ? new Rect(0, 0, x, l) : i == 1 ? new Rect(x, 0, 1 - x, t) : i == 2 ? new Rect(x, t, 1 - x, 1 - t) : new Rect(0, l, x, 1 - l);
+        }
+
         void Arrange() {
+            var stage = F<Grid>("Stage"); double sw = stage.Width, sh = stage.Height; int n = cfg.Count;
+            lays[n - 1].IsChecked = true;
             for (int i = 0; i < 4; i++) {
-                var v = cfg.Shown(i) ? Visibility.Visible : Visibility.Collapsed; var dash = F<Rectangle>("D" + i);
-                tiles[i].Visibility = dash.Visibility = v;
-                if (cfg.Shown(i)) { Put(tiles[i], Spot(cfg.Count, i)); Put(dash, Spot(cfg.Count, i)); Paint(i); }
+                var dash = F<Rectangle>("D" + i); tiles[i].Visibility = dash.Visibility = cfg.Shown(i) ? Visibility.Visible : Visibility.Collapsed;
+                if (!cfg.Shown(i)) continue;
+                var p = Place(i);
+                foreach (var e in new FrameworkElement[] { tiles[i], dash }) {
+                    double gap = e == dash ? 3 : 2; e.HorizontalAlignment = HorizontalAlignment.Left; e.VerticalAlignment = VerticalAlignment.Top;
+                    e.Margin = new Thickness(p.X * sw + gap, p.Y * sh + gap, 0, 0); e.Width = Math.Max(1, p.Width * sw - 2 * gap); e.Height = Math.Max(1, p.Height * sh - 2 * gap);
+                }
+                Paint(i);
             }
+            void Grip(int k, bool on, double x, double y, double ww, double h, Thickness pad) { var g = grips[k]; g.Visibility = on ? Visibility.Visible : Visibility.Collapsed; g.Width = ww; g.Height = h; g.Padding = pad; g.Margin = new Thickness(x - ww / 2, y - h / 2, 0, 0); }
+            double gx = cfg.Now.X * sw;
+            Grip(0, n > 1, gx, sh / 2, 22, 52, new Thickness(6.5, 6, 6.5, 6));
+            Grip(1, n == 4, gx / 2, cfg.Now.L * sh, 52, 22, new Thickness(6, 6.5, 6, 6.5));
+            Grip(2, n >= 3, gx + (sw - gx) / 2, cfg.Now.R * sh, 52, 22, new Thickness(6, 6.5, 6, 6.5));
         }
 
         /// Laptops with little height get the same window, just smaller.
@@ -231,7 +351,7 @@ namespace OneTap {
         }
 
         void Paint(int i) {
-            var s = cfg.Slots[i]; string look = Art0(s); bool tall = Spot(cfg.Count, i)[3] == 2;
+            var s = cfg.Slots[i]; string look = Art0(s); bool tall = Place(i).Height > .75;
             if (s.Kind == "none") {
                 var plus = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
                 plus.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse("M13,0 V26 M0,13 H26"), Stroke = Brushes.White, StrokeThickness = 4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, HorizontalAlignment = HorizontalAlignment.Center });
@@ -277,7 +397,7 @@ namespace OneTap {
             if (busy) return;
             var on = Enumerable.Range(0, 4).Where(cfg.Active).ToList();
             if (on.Count == 0) { Say("Tap the tile first and choose what goes there.", true); if (quiet) { w.Show(); w.Activate(); } return; }
-            busy = true; ClosePicker(); F<StackPanel>("Layouts").IsEnabled = false;
+            busy = true; ClosePicker(); CloseNamer(); Lock(true);
             var go = F<Button>("Go"); go.Content = "Setting up\u2026";
             var names = on.Select(i => cfg.Slots[i].Label).ToList();
             Say("Opening " + (names.Count == 1 ? names[0] : string.Join(", ", names.Take(names.Count - 1)) + " and " + names.Last()) + ".");
@@ -291,7 +411,7 @@ namespace OneTap {
                 }));
             } catch (Exception e) { bad = on; Config.Log(e); }
             await Task.Delay(Motion ? 420 : 0);
-            busy = false; F<StackPanel>("Layouts").IsEnabled = true; go.Content = "Set up my screen";
+            busy = false; Lock(false); HotKeys(); go.Content = "Set up my screen";
             for (int i = 0; i < 4; i++) Land(i);
             if (bad.Count == 0) Say("All set. Everything is in its place.");
             else {
@@ -299,6 +419,8 @@ namespace OneTap {
                 if (quiet) { w.Show(); w.Activate(); }
             }
         }
+
+        void Lock(bool on) { F<StackPanel>("Layouts").IsEnabled = F<StackPanel>("Setups").IsEnabled = F<StackPanel>("Screens").IsEnabled = !on; foreach (var g in grips) g.Opacity = on ? 0 : 1; }
 
         void Leave(int i) {
             tiles[i].IsHitTestVisible = false;
@@ -321,10 +443,15 @@ namespace OneTap {
 
         // ---- Page Up ----
         void TakeShot() {
-            try { Shot.Press(async (bmp, screen) => {
+            if (Recorder.Active) { Recorder.Stop(); return; } // Page Up again ends the filming
+            try { Shot.Press(async (bmp, screen, film) => {
                 try {
-                    using (bmp) { Shot.Copy(bmp); string f = await Task.Run(() => Shot.Save(bmp)); Card.Show(f, screen); }
-                } catch (Exception e) { Config.Log(e); tray.ShowBalloonTip(5000, "The screenshot didn't save", e.Message, WF.ToolTipIcon.Warning); }
+                    if (film is RECT area) {
+                        await Task.Delay(120); // let the frozen picture disappear first
+                        Recorder.Start(area, screen, (f, first, s) => { try { Shot.CopyFile(f); } catch (Exception e) { Config.Log(e); } using (first) Card.Show(f, s, first); },
+                            e => tray.ShowBalloonTip(5000, "The video didn't save", e.Message, WF.ToolTipIcon.Warning));
+                    } else using (bmp) { Shot.Copy(bmp); string f = await Task.Run(() => Shot.Save(bmp)); Card.Show(f, screen); }
+                } catch (Exception e) { Config.Log(e); tray.ShowBalloonTip(5000, "That didn't save", e.Message, WF.ToolTipIcon.Warning); }
             }); } catch (Exception e) { Config.Log(e); }
         }
 

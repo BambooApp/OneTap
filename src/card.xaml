@@ -2,20 +2,23 @@
         Title="Screenshot taken" WindowStyle="None" AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False" ShowActivated="False" Topmost="True"
         SizeToContent="WidthAndHeight" ResizeMode="NoResize" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="14" Foreground="White" UseLayoutRounding="True">
   <Window.Resources>
-    <Style TargetType="Button"><Setter Property="Foreground" Value="White"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Focusable" Value="False"/><Setter Property="FontWeight" Value="Bold"/>
+    <Style TargetType="Button"><Setter Property="Background" Value="#232327"/><Setter Property="Foreground" Value="White"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Focusable" Value="False"/><Setter Property="FontWeight" Value="Bold"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="b" Background="#232327" CornerRadius="19" Padding="0,8,0,10"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#34343A"/></Trigger></ControlTemplate.Triggers>
+        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="19" Padding="0,8,0,10"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.8"/></Trigger></ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter></Style>
   </Window.Resources>
-  <Border x:Name="Card" Background="#161618" BorderBrush="#2F2F35" BorderThickness="1" CornerRadius="28" Padding="12" Margin="16" Width="284">
+  <Border x:Name="Card" Background="#161618" BorderBrush="#2F2F35" BorderThickness="1" CornerRadius="28" Padding="12" Margin="16" Width="320">
     <StackPanel>
       <Border Background="#0B0B0C" CornerRadius="16" Padding="4"><Image x:Name="Pic" MaxHeight="170" MinHeight="40" Stretch="Uniform" StretchDirection="DownOnly" Cursor="Hand"/></Border>
       <TextBlock x:Name="Msg" Text="Copied. Now just paste it." FontSize="18" FontWeight="ExtraBold" Margin="4,11,4,0" TextWrapping="Wrap"/>
       <TextBlock x:Name="Sub" Text="Or drag the picture into any app." Foreground="#A7A7AD" Margin="4,2,4,12" TextWrapping="Wrap"/>
-      <UniformGrid x:Name="Row" Rows="1" Margin="-3,0">
-        <Button x:Name="Open" Content="Open" Margin="3,0"/><Button x:Name="Dir" Content="Folder" Margin="3,0"/><Button x:Name="Del" Content="Delete" Margin="3,0"/>
-      </UniformGrid>
+      <StackPanel x:Name="Row">
+        <UniformGrid Rows="1" Margin="-3,0,-3,6">
+          <Button x:Name="Draw" Content="Draw on it" Margin="3,0" Background="White" Foreground="#0B0B0C"/><Button x:Name="Ask" Content="Send to Bamboo" Margin="3,0" Background="#BCFB02" Foreground="#0B0B0C"/>
+        </UniformGrid>
+        <UniformGrid Rows="1" Margin="-3,0"><Button x:Name="Open" Content="Open" Margin="3,0"/><Button x:Name="Dir" Content="Folder" Margin="3,0"/><Button x:Name="Del" Content="Delete" Margin="3,0"/></UniformGrid>
+      </StackPanel>
     </StackPanel>
   </Border>
 </Window>

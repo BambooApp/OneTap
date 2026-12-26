@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Continue'
 $out = "$PWD\out"; New-Item -ItemType Directory -Force $out | Out-Null
 Start-Transcript "$out\log.txt" | Out-Null
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 Add-Type @'
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
 public class U {
@@ -24,13 +24,49 @@ function Shot($n) { $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; 
 function State($t) { "=== $t"; [U]::List(); if (Test-Path $log) { Get-Content $log } }
 $dir = "$env:LOCALAPPDATA\OneTap"; $log = "$dir\last-run.txt"; New-Item -ItemType Directory -Force $dir | Out-Null
 $exe = "$PWD\bin\Release\net48\OneTap.exe"; $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
-"screen: $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds) os: $([Environment]::OSVersion.Version)"
+$A = [System.Windows.Automation.AutomationElement]; $T = [System.Windows.Automation.TreeScope]
+function Mouse($x,$y) { [U]::SetCursorPos([int]$x,[int]$y) | Out-Null; Start-Sleep -Milliseconds 60 }
+function Down { [U]::mouse_event(2,0,0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 60 }
+function Up { [U]::mouse_event(4,0,0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 60 }
+function Drag($x1,$y1,$x2,$y2) { Mouse $x1 $y1; Down; 1..12 | % { Mouse ($x1+($x2-$x1)*$_/12) ($y1+($y2-$y1)*$_/12) }; Up }
+function Box($win,$name) { $w = $A::RootElement.FindFirst($T::Children, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,$win))); if (!$w) { "no window $win" | Out-Host; return $null }
+  $e = $w.FindFirst($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,$name))); if (!$e) { "no '$name' in $win" | Out-Host; return $null }; $e.Current.BoundingRectangle }
+function Tap($win,$name) { $r = Box $win $name; if ($r) { Mouse ($r.X+$r.Width/2) ($r.Y+$r.Height/2); Down; Up; Start-Sleep -Milliseconds 700 } }
+function Combo($k) { [U]::keybd_event(0x11,0,0,[UIntPtr]::Zero); [U]::keybd_event(0x12,0,0,[UIntPtr]::Zero); Key $k; [U]::keybd_event(0x12,0,2,[UIntPtr]::Zero); [U]::keybd_event(0x11,0,2,[UIntPtr]::Zero) }
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
 
-# An older Sunday with its desktop icon, then the new one takes over
-Copy-Item versions\OneTap-1.5.0.exe $dir\OneTap.exe
-$sh = New-Object -ComObject WScript.Shell; $l = $sh.CreateShortcut("$HOME\Desktop\Set up my screen.lnk"); $l.TargetPath = "$dir\OneTap.exe"; $l.Arguments = '--go'; $l.IconLocation = "$dir\OneTap.exe,0"; $l.Save()
-(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 5; Shot 'I1'
-Start-Process $exe; Start-Sleep 9; $n = $sh.CreateShortcut("$HOME\Desktop\Set up my screen.lnk"); "icon: $($n.IconLocation) args: $($n.Arguments)"
-Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\*.lnk" | % Name; if (Test-Path $dir\last-problem.txt) { Get-Content $dir\last-problem.txt }
-Get-Process OneTap | Stop-Process; Start-Sleep 3; Shot 'I2'
+# windows somewhere on the desktop
+Set-Content "$HOME\Desktop\My notes.txt" 'hello'; Start-Process notepad "`"$HOME\Desktop\My notes.txt`""; Start-Process $chrome '--no-first-run --no-default-browser-check --disable-search-engine-choice-screen --window-position=60,40 --window-size=700,500 --new-window https://example.com'
+Start-Sleep 9
+@('tray=1','reuse=1','at=0','setup=Main','count=2','split=0.7|0.5|0.5',"slot0=web`t0`thttps://example.com/","slot1=notepad`t0`t",'setup=Study','count=2',"slot0=app`t0`t$env:WINDIR\System32\charmap.exe","slot1=notepad`t0`t") | Set-Content $dir\settings.txt
+Start-Process $exe '--tray'; Start-Sleep 6
+State '0 before'; Combo 0x31; Start-Sleep 5; State '1 Main at 70 percent'; Shot 'S1'
+Combo 0x32; Start-Sleep 5; State '2 Study by its own key'; Shot 'S2'
+Combo 0x30; Start-Sleep 3; State '3 put back (should match 0, charmap tucked away)'; Shot 'S3'
+
+Start-Process $exe; Start-Sleep 4; Shot 'W1'
+$g = Box 'Sunday' 'Left and right size'; "grip $g"; if ($g) { Drag ($g.X+$g.Width/2) ($g.Y+$g.Height/2) ($g.X-60) ($g.Y+$g.Height/2) }; Start-Sleep 1; Shot 'W2'
+Tap 'Sunday' 'New setup'; Tap 'Sunday' 'Chill'; Shot 'W3'; Get-Content $dir\settings.txt | Select-String 'setup|split|^at'
+Tap 'Sunday' 'Close'; Start-Sleep 1
+
+# picture, then draw on it
+Key 0x21; Start-Sleep 1; Shot 'P1'; Drag 100 100 800 560; Start-Sleep 3; Shot 'P2'
+Tap 'Screenshot taken' 'Draw on it'; Start-Sleep 2; Shot 'D1'
+Drag 250 420 480 250; Tap 'Draw on your screenshot' 'Circle'; Drag 500 200 700 330; Tap 'Draw on your screenshot' 'Hide'; Drag 220 200 420 240
+Tap 'Draw on your screenshot' 'Text'; Mouse 560 420; Down; Up; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('look here'); Start-Sleep 1; Shot 'D2'
+Tap 'Draw on your screenshot' 'Done, copy it'; Start-Sleep 3; Shot 'D3'; Copy-Item ([Environment]::GetFolderPath('MyPictures')+'\Screenshots\*drawn*.png') $out\drawn.png
+
+# send it to a pretend Bamboo
+$srv = Start-Process python -PassThru -WindowStyle Hidden -RedirectStandardError "$out\bamboo.log" -ArgumentList '-m','http.server','8123','--bind','127.0.0.1','--directory','test\site'
+New-Item -ItemType Directory -Force test\site | Out-Null; Copy-Item test\bamboo.html test\site\index.html; Start-Sleep 2
+Tap 'Screenshot taken' 'Send to Bamboo'; Start-Sleep 12; Shot 'B1'
+
+# film part of the screen while something moves
+Key 0x21; Start-Sleep 1; Mouse 575 80; Down; Up; Start-Sleep 1; Shot 'V1'; Drag 101 121 760 500; Start-Sleep 1; Shot 'V2'
+1..50 | % { Mouse (200+$_*9) (200+80*[math]::Sin($_/4)); Start-Sleep -Milliseconds 20 }
+Key 0x21; Start-Sleep 4; Shot 'V3'; Get-ChildItem ([Environment]::GetFolderPath('MyVideos')+'\Screen recordings') | % { "$($_.Name) $($_.Length)" }
+Copy-Item ([Environment]::GetFolderPath('MyVideos')+'\Screen recordings\*.mp4') $out\film.mp4
+Tap 'Screenshot taken' 'Send to Bamboo'; Start-Sleep 5; Shot 'B2'
+Get-Content $log | Select-Object -Last 3; if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }
+"still running: $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null

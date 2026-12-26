@@ -27,45 +27,70 @@ namespace OneTap {
         }
     }
 
+    /// One saved screen: its name, how many apps, how big each is, what opens, and where.
+    public class Setup {
+        public string Name = "My setup", Screen = "";
+        public int Count = 3;
+        public double X = .5, L = .5, R = .5; // left/right split, then top/bottom on each side
+        public Slot[] Slots = { new Slot { Kind = "claude" }, new Slot { Kind = "notepad" }, new Slot { Kind = "spotify" }, new Slot { Kind = "none" } };
+        public Setup Copy(string name) => new Setup { Name = name, Screen = Screen, Count = Count, X = X, L = L, R = R, Slots = Array.ConvertAll(Slots, k => new Slot { Kind = k.Kind, Arg = k.Arg, LastWindow = k.LastWindow }) };
+    }
+
     public class Config {
         public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OneTap");
         static readonly string File_ = Path.Combine(Dir, "settings.txt");
-        public Slot[] Slots = { new Slot { Kind = "claude" }, new Slot { Kind = "notepad" }, new Slot { Kind = "spotify" }, new Slot { Kind = "none" } };
+        public const int Most = 6;
+        public List<Setup> Setups = new List<Setup> { new Setup() };
+        public int At;
+        public Setup Now => Setups[At];
+        public Slot[] Slots => Now.Slots;
         /// How many apps share the screen, 1 to 4. Tiles: 0 left (or top left), 1 right (or top right), 2 bottom right, 3 bottom left.
-        public int Count = 3;
+        public int Count { get => Now.Count; set => Now.Count = value; }
+        public string Screen { get => Now.Screen; set => Now.Screen = value; }
         public bool Shown(int i) => i < Count;
         public bool Active(int i) => i < Count && Slots[i].Kind != "none";
-        public string Screen = "";
         public bool ToldAboutTray, Reuse = true;
         public string LastVersion = "";
 
         public static Config Load() {
-            var c = new Config();
+            var c = new Config(); var u = c.Now; bool named = false;
             try {
                 foreach (var line in File.ReadAllLines(File_)) {
                     int i = line.IndexOf('='); if (i < 0) continue;
                     string k = line.Substring(0, i), v = line.Substring(i + 1);
-                    if (k == "screen") c.Screen = v;
+                    if (k == "at") int.TryParse(v, out c.At);
+                    else if (k == "setup") { if (named) c.Setups.Add(u = new Setup()); named = true; u.Name = v; }
+                    else if (k == "screen") u.Screen = v;
                     else if (k == "version") c.LastVersion = v;
-                    else if (k == "count") { if (int.TryParse(v, out int n) && n >= 1 && n <= 4) c.Count = n; }
+                    else if (k == "count") { if (int.TryParse(v, out int n) && n >= 1 && n <= 4) u.Count = n; }
+                    else if (k == "split") {
+                        var p = v.Split('|');
+                        double D(string t) => double.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double d) ? Math.Max(.2, Math.Min(.8, d)) : .5;
+                        if (p.Length == 3) { u.X = D(p[0]); u.L = D(p[1]); u.R = D(p[2]); }
+                    }
                     else if (k == "reuse") c.Reuse = v == "1";
                     else if (k == "tray") c.ToldAboutTray = v == "1";
                     else if (k.StartsWith("slot")) {
                         var p = v.Split(new[] { '\t' }, 3); int n = k[4] - '0';
-                        if (p.Length == 3 && n >= 0 && n < 4) { long.TryParse(p[1], out long w); c.Slots[n] = new Slot { Kind = p[0], LastWindow = w, Arg = p[2] }; }
+                        if (p.Length == 3 && n >= 0 && n < 4) { long.TryParse(p[1], out long w); u.Slots[n] = new Slot { Kind = p[0], LastWindow = w, Arg = p[2] }; }
                     }
                 }
             } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (c.At < 0 || c.At >= c.Setups.Count) c.At = 0;
             return c;
         }
 
         public void Save() {
             try {
                 Directory.CreateDirectory(Dir);
-                var l = new List<string> { "screen=" + Screen, "tray=" + (ToldAboutTray ? "1" : "0"), "reuse=" + (Reuse ? "1" : "0"), "version=" + LastVersion };
-                l.Add("count=" + Count);
-                for (int i = 0; i < 4; i++) l.Add($"slot{i}={Slots[i].Kind}\t{Slots[i].LastWindow}\t{Slots[i].Arg}");
-                File.WriteAllLines(File_, l);
+                var l = new List<string> { "tray=" + (ToldAboutTray ? "1" : "0"), "reuse=" + (Reuse ? "1" : "0"), "version=" + LastVersion, "at=" + At };
+                foreach (var u in Setups) {
+                    l.Add("setup=" + u.Name); l.Add("screen=" + u.Screen); l.Add("count=" + u.Count);
+                    l.Add(FormattableString.Invariant($"split={u.X:0.###}|{u.L:0.###}|{u.R:0.###}"));
+                    for (int i = 0; i < 4; i++) l.Add($"slot{i}={u.Slots[i].Kind}\t{u.Slots[i].LastWindow}\t{u.Slots[i].Arg}");
+                }
+                File.WriteAllLines(File_ + ".tmp", l); // never leave half a file
+                if (File.Exists(File_)) File.Replace(File_ + ".tmp", File_, null); else File.Move(File_ + ".tmp", File_);
             } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
 

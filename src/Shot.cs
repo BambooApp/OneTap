@@ -16,16 +16,16 @@ namespace OneTap {
         [DllImport("user32")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32")] static extern bool SetForegroundWindow(IntPtr h);
 
-        static readonly Color Ink = Color.FromArgb(11, 11, 12), Green = Color.FromArgb(30, 215, 96), Grey = Color.FromArgb(180, 180, 186);
+        static readonly Color Ink = Color.FromArgb(11, 11, 12), Green = Color.FromArgb(30, 215, 96), Grey = Color.FromArgb(180, 180, 186), Red = Color.FromArgb(255, 69, 58);
         static volatile Shot open; public static bool Active => open != null;
-        readonly List<Pane> panes = new List<Pane>(); readonly List<RECT> windows; readonly IntPtr before; readonly Action<Bitmap, Screen2> done;
+        readonly List<Pane> panes = new List<Pane>(); readonly List<RECT> windows; readonly IntPtr before; bool film; readonly Action<Bitmap, Screen2, RECT?> done;
 
         /// Starts a screenshot. Pressing the key a second time takes the whole screen the mouse is on.
-        public static void Press(Action<Bitmap, Screen2> done) {
+        public static void Press(Action<Bitmap, Screen2, RECT?> done) {
             if (open != null) open.Whole(); else open = new Shot(done);
         }
 
-        Shot(Action<Bitmap, Screen2> d) {
+        Shot(Action<Bitmap, Screen2, RECT?> d) {
             done = d; before = GetForegroundWindow();
             windows = Native.AppWindows(true).Where(h => !Native.IsIconic(h)).Select(Native.Visible).ToList();
             foreach (var s in Native.Screens()) panes.Add(new Pane(this, s));   // picture first, before anything covers it
@@ -37,18 +37,21 @@ namespace OneTap {
 
         void Whole() { var p = panes.FirstOrDefault(x => x.HasMouse) ?? panes[0]; Finish(p, new Rectangle(Point.Empty, p.Size)); }
 
+        /// Picture or video. Always starts on picture.
+        void Switch(bool f) { if (film == f) return; film = f; foreach (var p in panes) p.Invalidate(); }
+
         void Finish(Pane p, Rectangle? area) {
             if (open != this) return; open = null;
-            Bitmap got = null;
-            if (area is Rectangle r) { r.Intersect(new Rectangle(Point.Empty, p.Size)); if (r.Width > 0 && r.Height > 0) got = p.Picture.Clone(r, PixelFormat.Format24bppRgb); }
+            Bitmap got = null; RECT? where = null;
+            if (area is Rectangle r) { r.Intersect(new Rectangle(Point.Empty, p.Size)); if (r.Width > 0 && r.Height > 0) { if (film) where = new RECT(p.Screen.Full.L + r.X, p.Screen.Full.T + r.Y, p.Screen.Full.L + r.Right, p.Screen.Full.T + r.Bottom); else got = p.Picture.Clone(r, PixelFormat.Format24bppRgb); } }
             foreach (var x in panes) x.Close();
             SetForegroundWindow(before); // so you can paste straight away
-            if (got != null) done(got, p.Screen);
+            if (got != null || where != null) done(got, p.Screen, where);
         }
 
         class Pane : Form {
             public readonly Screen2 Screen; public readonly Bitmap Picture; readonly Bitmap dim; readonly Shot shot;
-            Point? from; bool dragging; Rectangle sel; bool hint;
+            Point? from; bool dragging; Rectangle sel; bool hint; Rectangle pillAt, picAt, vidAt;
             public bool HasMouse => Bounds.Contains(Cursor.Position);
 
             public Pane(Shot s, Screen2 sc) {
@@ -83,7 +86,9 @@ namespace OneTap {
 
             protected override void OnMouseDown(MouseEventArgs e) {
                 if (e.Button == MouseButtons.Right) { shot.Finish(this, null); return; }
-                if (e.Button == MouseButtons.Left) from = e.Location;
+                if (e.Button != MouseButtons.Left) return;
+                if (hint && pillAt.Contains(e.Location)) { if (picAt.Contains(e.Location)) shot.Switch(false); else if (vidAt.Contains(e.Location)) shot.Switch(true); return; }
+                from = e.Location;
             }
             protected override void OnMouseMove(MouseEventArgs e) {
                 if (from is Point a) {
@@ -91,7 +96,10 @@ namespace OneTap {
                     if (!dragging) { dragging = true; if (hint) { hint = false; Invalidate(); } }
                     int x = Math.Max(0, Math.Min(Width, e.X)), y = Math.Max(0, Math.Min(Height, e.Y));
                     Select(Rectangle.FromLTRB(Math.Min(a.X, x), Math.Min(a.Y, y), Math.Max(a.X, x), Math.Max(a.Y, y)));
-                } else Select(Under(e.Location));
+                } else {
+                    bool on = hint && pillAt.Contains(e.Location); Cursor = on ? (picAt.Contains(e.Location) || vidAt.Contains(e.Location) ? Cursors.Hand : Cursors.Default) : Cursors.Cross;
+                    Select(on ? Rectangle.Empty : Under(e.Location));
+                }
             }
             protected override void OnMouseLeave(EventArgs e) { if (from == null) Select(Rectangle.Empty); }
             protected override void OnMouseUp(MouseEventArgs e) { if (from != null && e.Button == MouseButtons.Left) shot.Finish(this, dragging ? sel : Under(e.Location)); }
@@ -103,7 +111,7 @@ namespace OneTap {
                 if (sel.Width > 0 && sel.Height > 0) {
                     var lit = Rectangle.Intersect(sel, c);
                     if (lit.Width > 0 && lit.Height > 0) g.DrawImage(Picture, lit, lit, GraphicsUnit.Pixel);
-                    using (var p = new Pen(Green, 4) { Alignment = PenAlignment.Inset }) g.DrawRectangle(p, sel);
+                    using (var p = new Pen(shot.film ? Red : Green, 4) { Alignment = PenAlignment.Inset }) g.DrawRectangle(p, sel);
                 }
                 if (hint) try { Hint(g); } catch (Exception x) { hint = false; Config.Log(x); } // the tip is optional, the screenshot is not
             }
@@ -111,16 +119,23 @@ namespace OneTap {
             void Hint(Graphics g) {
                 g.CompositingMode = CompositingMode.SourceOver; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
                 float k = Math.Max(1f, Screen.Full.H / 1080f);
-                using (var big = Look.Gdi(24 * k, true)) using (var small = Look.Gdi(17 * k, false)) {
-                    const string A = "Drag over what you want", B = "or click a window.  Page Up again takes the whole screen.  Esc cancels.";
+                using (var big = Look.Gdi(24 * k, true)) using (var small = Look.Gdi(17 * k, false)) using (var tab = Look.Gdi(18 * k, true)) {
+                    string A = shot.film ? "Drag over what you want to film" : "Drag over what you want", B = shot.film ? "or click a window.  Page Up again films the whole screen.  Esc cancels." : "or click a window.  Page Up again takes the whole screen.  Esc cancels.";
                     var a = g.MeasureString(A, big); var b = g.MeasureString(B, small);
-                    float w = Math.Max(a.Width, b.Width) + 56 * k, h = a.Height + b.Height + 34 * k, x = (Width - w) / 2, y = 48 * k, r = 22 * k * 2;
-                    using (var path = new GraphicsPath()) {
-                        path.AddArc(x, y, r, r, 180, 90); path.AddArc(x + w - r, y, r, r, 270, 90); path.AddArc(x + w - r, y + h - r, r, r, 0, 90); path.AddArc(x, y + h - r, r, r, 90, 90); path.CloseFigure();
-                        using (var br = new SolidBrush(Color.FromArgb(22, 22, 24))) g.FillPath(br, path);
+                    float bh = 46 * k, bw = 128 * k, w = Math.Max(a.Width, b.Width) + 64 * k, h = bh + a.Height + b.Height + 52 * k, x = (Width - w) / 2, y = 40 * k;
+                    pillAt = Rectangle.Round(new RectangleF(x, y, w, h));
+                    using (var br = new SolidBrush(Color.FromArgb(22, 22, 24))) Round(g, br, new RectangleF(x, y, w, h), 30 * k);
+                    var all = new RectangleF(Width / 2f - bw - 4 * k, y + 16 * k, 2 * bw + 8 * k, bh); using (var br = new SolidBrush(Color.FromArgb(44, 44, 49))) Round(g, br, all, bh / 2);
+                    picAt = Rectangle.Round(new RectangleF(all.X + 4 * k, all.Y + 4 * k, bw, bh - 8 * k)); vidAt = Rectangle.Round(new RectangleF(all.X + 4 * k + bw, all.Y + 4 * k, bw, bh - 8 * k));
+                    using (var br = new SolidBrush(shot.film ? Red : Green)) Round(g, br, shot.film ? vidAt : picAt, (bh - 8 * k) / 2);
+                    using (var dark = new SolidBrush(Ink)) using (var white = new SolidBrush(Color.White)) using (var soft = new SolidBrush(Grey)) using (var mid = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) {
+                        g.DrawString("Picture", tab, shot.film ? white : dark, picAt, mid); g.DrawString("Video", tab, white, vidAt, mid);
+                        g.DrawString(A, big, white, (Width - a.Width) / 2, all.Bottom + 12 * k); g.DrawString(B, small, soft, (Width - b.Width) / 2, all.Bottom + 14 * k + a.Height);
                     }
-                    using (var br = new SolidBrush(Color.White)) using (var soft = new SolidBrush(Grey)) { g.DrawString(A, big, br, (Width - a.Width) / 2, y + 15 * k); g.DrawString(B, small, soft, (Width - b.Width) / 2, y + 17 * k + a.Height); }
                 }
+            }
+            static void Round(Graphics g, Brush b, RectangleF q, float r) {
+                using (var p = new GraphicsPath()) { r = Math.Min(r, Math.Min(q.Width, q.Height) / 2) * 2; p.AddArc(q.X, q.Y, r, r, 180, 90); p.AddArc(q.Right - r, q.Y, r, r, 270, 90); p.AddArc(q.Right - r, q.Bottom - r, r, r, 0, 90); p.AddArc(q.X, q.Bottom - r, r, r, 90, 90); p.CloseFigure(); g.FillPath(b, p); }
             }
             protected override void Dispose(bool d) { if (d) { Picture.Dispose(); dim.Dispose(); } base.Dispose(d); }
         }
@@ -133,6 +148,9 @@ namespace OneTap {
             var png = new MemoryStream(); b.Save(png, ImageFormat.Png); d.SetData("PNG", false, png);
             Clipboard.SetDataObject(d, true, 10, 50);
         }
+
+        /// Copies the file itself, the way File Explorer does.
+        public static void CopyFile(string f) { var d = new DataObject(); d.SetFileDropList(new System.Collections.Specialized.StringCollection { f }); Clipboard.SetDataObject(d, true, 10, 50); }
 
         public static string Save(Bitmap b) {
             Directory.CreateDirectory(Folder);
