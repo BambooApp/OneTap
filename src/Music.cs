@@ -101,7 +101,9 @@ namespace OneTap {
             } catch (Exception) { return null; }
         }
 
-        void Icon(bool playing) { var p = F<System.Windows.Shapes.Path>("PlayIcon"); p.Tag = playing ? "playing" : "paused"; p.Data = Geometry.Parse(playing ? "M0,0 H5 V16 H0 Z M9,0 H14 V16 H9 Z" : "M1,0 L15,8 L1,16 Z"); F<Button>("Play").ToolTip = playing ? "Pause" : "Play"; System.Windows.Automation.AutomationProperties.SetName(F<Button>("Play"), playing ? "Pause" : "Play"); }
+        void Icon(bool playing) { var p = F<System.Windows.Shapes.Path>("PlayIcon"); p.Tag = playing ? "playing" : "paused"; p.Data = Geometry.Parse(playing ? "M0,0 H4 V14 H0 Z M8,0 H12 V14 H8 Z" : "M0,0 L14,8 L0,16 Z"); p.Width = playing ? 14 : 16; p.Height = playing ? 16 : 18;
+            p.Margin = new Thickness(playing ? 0 : 4, 0, 0, 0); // a triangle is heavier on its left: 2 to the right puts its weight on the middle
+            F<Button>("Play").ToolTip = playing ? "Pause" : "Play"; System.Windows.Automation.AutomationProperties.SetName(F<Button>("Play"), playing ? "Pause" : "Play"); }
 
         /// A film or a game on the whole of this screen: the bar steps aside.
         bool Covered() {
