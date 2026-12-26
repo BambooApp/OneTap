@@ -214,7 +214,7 @@ namespace OneTap {
             return AppPath("msedge.exe") ?? AppPath("chrome.exe");
         }
 
-        static string AppPath(string exe) {
+        internal static string AppPath(string exe) {
             foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
                 using (var k = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\" + exe))
                     if (k?.GetValue(null) is string p && File.Exists(p = p.Trim('"'))) return p;

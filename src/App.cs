@@ -106,7 +106,7 @@ namespace OneTap {
             keep.Click += (_, __) => { cfg.Reuse = keep.IsChecked == true; cfg.Save(); Say(cfg.Reuse ? "I'll use tabs, notes and apps you already have open." : "I'll open new windows every time."); };
             Native.RegisterHotKey(hwnd, 2, 0x4000, 0x21); // also covers programs running as administrator
             PageUpKey.Start(() => app.Dispatcher.BeginInvoke((Action)TakeShot), () => app.Dispatcher.BeginInvoke((Action)Shot.Cancel));
-            clips = new Clips(w, hwnd); todo = new Todo(clips); music = new Music(cfg, () => F<CheckBox>("MusicOn").IsChecked = cfg.Music);
+            Icons.Load(cfg.Setups.SelectMany(u => u.Slots).ToArray()); clips = new Clips(w, hwnd); todo = new Todo(clips); music = new Music(cfg, () => F<CheckBox>("MusicOn").IsChecked = cfg.Music);
             var mus = F<CheckBox>("MusicOn"); mus.IsChecked = cfg.Music; if (cfg.Music) music.Start();
             mus.Click += (_, __) => { cfg.Music = mus.IsChecked == true; cfg.Save(); if (cfg.Music) { music.Start(); Say("Play a song and the bar shows up. Drag it anywhere."); } else { music.Stop(); Say("Music bar is off."); } };
             F<Button>("QShot").Click += async (_, __) => { w.Hide(); await Task.Delay(250); TakeShot(); };
@@ -127,7 +127,7 @@ namespace OneTap {
             }
             F<Button>("UseUrl").Click += (_, __) => UseUrl();
             F<TextBox>("Url").KeyDown += (_, e) => { if (e.Key == Key.Enter) UseUrl(); };
-            F<TextBox>("Url").TextChanged += (_, __) => F<TextBlock>("UrlErr").Visibility = Visibility.Collapsed;
+            F<TextBox>("Url").TextChanged += (_, __) => { F<TextBlock>("UrlErr").Visibility = Visibility.Collapsed; F<UIElement>("UrlGhost").Visibility = F<TextBox>("Url").Text == "" ? Visibility.Visible : Visibility.Collapsed; };
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, __) => app.Dispatcher.BeginInvoke((Action)Refresh);
 
             tray = new WF.NotifyIcon { Text = "Sunday: click to set up your screen", Visible = true };
@@ -492,26 +492,35 @@ namespace OneTap {
             int c = cfg.Count;
             F<TextBlock>("PickTitle").Text = "What goes " + (c == 1 ? "on the screen" : i == 0 ? (c == 4 ? "top left" : "on the left") : i == 1 ? (c == 2 ? "on the right" : "top right") : i == 2 ? "bottom right" : "bottom left") + "?";
             var g = F<UniformGrid>("Choices"); g.Children.Clear();
+            var now = cfg.Slots[i]; string is_ = Same(now); Button chosen = null;
             void Add(string kind, string text) {
-                var b = new Button { Style = (Style)w.FindResource("Choice"), Content = text, Background = B("#232327") };
-                var dot = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(5), Background = B(Tint(Art0(kind))), Margin = new Thickness(0, 1, 12, 0) };
-                b.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { dot, new TextBlock { Text = text } } };
-                b.Click += (_, __) => { if (kind == "app") PickApp(); else Use(kind, ""); };
-                g.Children.Add(b);
+                var pic = new Grid { Width = 58, Height = 58, HorizontalAlignment = HorizontalAlignment.Center }; string own = kind == "app" && is_ == "app" ? now.Arg : kind == "claude" ? "claudeapp" : kind; var logo = Icons.Of(own);
+                if (logo != null) { var im = new Image { Source = logo, Stretch = Stretch.Uniform }; RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality); pic.Children.Add(im); }
+                else pic.Children.Add(new Border { CornerRadius = new CornerRadius(17), Background = kind == "app" ? B("#34343A") : B(Tint(Art0(kind))), Child = new System.Windows.Shapes.Path { Data = Geometry.Parse(kind == "app" ? "M8,0 V16 M0,8 H16" : "M1,3 H17 V15 H1 Z M1,7 H17"), Stroke = kind == "app" ? Brushes.White : B("#0E1445"), StrokeThickness = 2.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
+                // Claude twice: the one in the browser carries the browser's own logo on its corner.
+                if (kind == "claude" && Icons.Of("browser") is ImageSource br) { var im = new Image { Source = br, Width = 20, Height = 20 }; RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality); pic.Children.Add(new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(14), Background = Brushes.White, Child = im, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -8, -6) }); }
+                var b = new Button { Style = (Style)w.FindResource("App"), Padding = new Thickness(6, 20, 6, 15), Content = new StackPanel { Children = { pic, new TextBlock { Text = kind == "app" && is_ == "app" ? now.Label : text, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(2, 12, 2, 0) } } } };
+                System.Windows.Automation.AutomationProperties.SetName(b, text); if (is_ == kind) { b.Tag = "on"; chosen = b; } b.Click += (_, __) => { if (kind == "app") PickApp(); else Use(kind, ""); }; g.Children.Add(b);
             }
-            Add("claude", "Claude in browser"); Add("claudeapp", "Claude app"); Add("notepad", "Notepad"); Add("chrome", "Chrome"); Add("spotify", "Spotify"); Add("app", "Another app\u2026");
-            F<TextBox>("Url").Text = cfg.Slots[i].Kind == "web" ? cfg.Slots[i].Arg : "";
+            Add("claudeapp", "Claude app"); Add("claude", "Claude in browser"); Add("chrome", "Chrome"); Add("spotify", "Spotify"); Add("notepad", "Notepad"); Add("app", "Another app");
+            bool file = now.Kind == "file", web = now.Kind == "web"; if (file) chosen = F<Button>("UseFile"); F<Button>("UseFile").Tag = file ? "on" : null; F<TextBlock>("FileNow").Text = file ? System.IO.Path.GetFileName(now.Arg) : "A note, Word, PDF, anything";
+            F<Border>("UrlBox").BorderBrush = web ? B("#1ED760") : Brushes.Transparent; F<TextBox>("Url").Text = web ? now.Arg : "";
             var p = F<Grid>("Picker"); p.Visibility = Visibility.Visible;
             if (Motion) {
                 var t = new TranslateTransform(); F<Border>("Sheet").RenderTransform = t;
                 t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(40, 0, TimeSpan.FromMilliseconds(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
                 p.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)));
             }
-            ((Button)g.Children[0]).Focus();
+            (chosen ?? (Button)g.Children[0]).Focus();
+        }
+        /// Chrome or Spotify you once picked by hand is the same Chrome and Spotify.
+        static string Same(Slot s) {
+            if (s.Kind != "app") return s.Kind; string f = s.Arg.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? Shortcut.Target(s.Arg) : s.Arg;
+            switch (System.IO.Path.GetFileNameWithoutExtension(f).ToLowerInvariant()) { case "chrome": return "chrome"; case "spotify": return "spotify"; case "notepad": return "notepad"; case "claude": return "claudeapp"; default: return "app"; }
         }
 
         void ClosePicker() { var p = F<Grid>("Picker"); if (!p.IsVisible) { p.Visibility = Visibility.Collapsed; return; } p.Visibility = Visibility.Collapsed; tiles[picking].Focus(); }
-        void Use(string kind, string arg) { cfg.Slots[picking] = new Slot { Kind = kind, Arg = arg }; cfg.Save(); Paint(picking); ClosePicker(); Say(cfg.Slots[picking].Label + " will open there next time."); }
+        void Use(string kind, string arg) { if (kind == "app") Icons.Load(new Slot { Kind = kind, Arg = arg }); cfg.Slots[picking] = new Slot { Kind = kind, Arg = arg }; cfg.Save(); Paint(picking); ClosePicker(); Say(cfg.Slots[picking].Label + " will open there next time."); }
 
         void PickApp() {
             var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose any app or file", Filter = "All files|*.*", DereferenceLinks = false, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms) };

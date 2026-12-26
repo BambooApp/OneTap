@@ -42,13 +42,16 @@ $n=48000*40; $ms=New-Object IO.MemoryStream; $bw=New-Object IO.BinaryWriter $ms;
 $srv = Start-Process python -PassThru -WindowStyle Hidden -RedirectStandardError "$out\server.log" -ArgumentList '-m','http.server','8123','--bind','127.0.0.1','--directory','test\site'
 Start-Process $chrome '--no-first-run --no-default-browser-check --disable-search-engine-choice-screen --autoplay-policy=no-user-gesture-required --window-position=200,20 --window-size=800,600 --new-window http://127.0.0.1:8123/song.html'; Start-Sleep 12; Set-Content $dir\settings.txt 'tray=1'; 1..1 | % { Get-Process OneTap -ErrorAction SilentlyContinue | Stop-Process; Start-Sleep 1; Start-Process $exe '--tray'; Start-Sleep 7; "start ${_}: running $((Get-Process OneTap -ErrorAction SilentlyContinue).Count), problem $(Test-Path $dir\last-problem.txt)" }; Shot 'M1'
 
-$set = @('tray=1','reuse=1','music=0','at=0','setup=Work','count=3','split=0.5|0.5|0.5',"slot0=claudeapp`t0`t","slot1=chrome`t0`t","slot2=spotify`t0`t")
-Get-Process OneTap | Stop-Process; Start-Sleep 1; $set | Set-Content $dir\settings.txt; Start-Process $exe; Start-Sleep 6; Shot 'G1'
-function S { Get-Content $dir\settings.txt | Select-String '^(reuse|music)=' | % { "$_" } }; function Vis { $r = Box 'Sunday' 'Music bar'; "$($r.Width -gt 5)" }
-"open at start $(Vis)"; Tap 'Sunday' 'Settings'; Start-Sleep 1; Shot 'G2'; "open after click $(Vis)"; S
-Tap 'Sunday' 'Music bar'; Tap 'Sunday' "Use what's already open"; Tap 'Sunday' 'Start with Windows'; Start-Sleep 1; Shot 'G3'; S; "starts with Windows $([bool](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).PSObject.Properties.Where({$_.Name -match 'OneTap|Sunday'}))"
-$r = Box 'Sunday' 'Set up my screen'; Mouse ($r.X-60) ($r.Y+20); Down; Up; Start-Sleep 1; "open after click outside $(Vis)"
-Tap 'Sunday' 'Settings'; Shot 'H1'; Key 0x1B; Start-Sleep 1; Shot 'H2'; $r=Box 'Sunday' 'Settings'; "gear at $r"; Mouse ($r.X+$r.Width/2) ($r.Y+$r.Height/2); Down; Up; Start-Sleep 1; Shot 'H3'; Key 0x1B; Start-Sleep 1; Shot 'H4'
-Tap 'Sunday' 'Settings'; Key 0x1B; Start-Sleep 1; Mouse 400 400; Start-Sleep 1; Tap 'Sunday' 'Settings'; "moved away first: opened $(Vis)"; Key 0x1B; Start-Sleep 1; Shot 'G4'; Tap 'Sunday' 'Settings'; Mouse 1010 600; Down; Up; Start-Sleep 1; "open after leaving Sunday $(Vis)"
+Get-Process OneTap | Stop-Process; $ProgressPreference='SilentlyContinue'
+try { Invoke-WebRequest 'https://download.scdn.co/SpotifyFullSetupX64.exe' -OutFile sp.exe -UseBasicParsing; "installer $((Get-Item sp.exe).Length)"; & 7z x sp.exe "-o$env:APPDATA\Spotify" -y | Out-Null; "spotify $(Test-Path $env:APPDATA\Spotify\Spotify.exe)" } catch { "spotify: $_" }
+try { winget install --id Anthropic.Claude -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Select-Object -Last 3 } catch { "claude: $_" }
+Start-Sleep 5; Get-Process claude -ErrorAction SilentlyContinue | Stop-Process -Force; "claude exe $(Test-Path $env:LOCALAPPDATA\AnthropicClaude\claude.exe)"; Get-StartApps | Where-Object { $_.Name -match 'Claude|Spotify|Chrome|Notepad' } | % { "$($_.Name) = $($_.AppID)" }
+Set-Content "$dir\todo.txt" 'hi'
+$set = @('tray=1','reuse=1','music=0','at=0','setup=Work','count=4','split=0.5|0.5|0.5',"slot0=claudeapp`t0`t","slot1=app`t0`t$chrome","slot2=file`t0`t$dir\todo.txt","slot3=app`t0`t$env:WINDIR\System32\mspaint.exe")
+if (!(Test-Path "$env:WINDIR\System32\mspaint.exe")) { $set[-1] = "slot3=app`t0`t$env:WINDIR\regedit.exe" }
+$set | Set-Content $dir\settings.txt; Start-Process $exe; Start-Sleep 7
+$w=$A::RootElement.FindFirst($T::Children,(New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Sunday'))); $r=$w.Current.BoundingRectangle
+$n=0; foreach ($p in @(@(.36,.28),@(.64,.28),@(.64,.5),@(.36,.5))) { $n++; Mouse ($r.X+$r.Width*$p[0]) ($r.Y+$r.Height*$p[1]); Down; Up; Mouse 1015 700; Start-Sleep 1; Shot "K$n"; Key 0x1B; Start-Sleep 1 }
+Mouse ($r.X+$r.Width*.36) ($r.Y+$r.Height*.28); Down; Up; Start-Sleep 1; Tap 'Sunday' 'Spotify'; Start-Sleep 1; Get-Content $dir\settings.txt | Select-String 'slot0' 
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; "running $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null
