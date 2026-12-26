@@ -96,7 +96,7 @@ namespace OneTap {
             keep.Click += (_, __) => { cfg.Reuse = keep.IsChecked == true; cfg.Save(); Say(cfg.Reuse ? "I'll use tabs, notes and apps you already have open." : "I'll open new windows every time."); };
             Native.RegisterHotKey(hwnd, 2, 0x4000, 0x21); // also covers programs running as administrator
             PageUpKey.Start(() => app.Dispatcher.BeginInvoke((Action)TakeShot), () => app.Dispatcher.BeginInvoke((Action)Shot.Cancel));
-            F<Button>("Desk").Click += (_, __) => Try(() => { Config.AddDesktopIcon(); DeskLabel(); Say("Done. Double-click \u201cSet up my screen\u201d on your desktop any time."); });
+            F<Button>("Desk").Click += (_, __) => Try(() => { Config.AddDesktopIcon(); DeskLabel(); Say("Done. Double-click \u201cBamboo Sunday\u201d on your desktop any time."); });
             DeskLabel();
 
             F<Button>("PickClose").Click += (_, __) => ClosePicker();

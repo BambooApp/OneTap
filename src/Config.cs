@@ -111,7 +111,7 @@ namespace OneTap {
             all.Find(s => s.Name == Screen) ?? all.Find(s => !s.Primary) ?? all[0];
 
         // ---- desktop icon and start-up ----
-        public static string DesktopIcon => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Set up my screen.lnk");
+        public static string DesktopIcon => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Bamboo Sunday.lnk");
 
         public static void AddDesktopIcon() {
             Shortcut.Create(DesktopIcon, Updater.Home, "--go", Dir, "Set up my second monitor", IconFile());
@@ -125,19 +125,24 @@ namespace OneTap {
             return f;
         }
 
-        /// Gives shortcuts made by an earlier version the current icon.
+        /// Gives shortcuts made by an earlier version the current name and icon.
         public static void RefreshIcons() {
+            string old = Path.Combine(Path.GetDirectoryName(DesktopIcon), "Set up my screen.lnk");
+            if (File.Exists(old) && string.Equals(Shortcut.Target(old), Updater.Home, StringComparison.OrdinalIgnoreCase)) {
+                if (File.Exists(DesktopIcon)) File.Delete(old); else File.Move(old, DesktopIcon); // moved, so it keeps its place
+                SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
+            }
             if (File.Exists(Path.Combine(Dir, IconName))) return;
             IconFile();
             if (File.Exists(DesktopIcon)) AddDesktopIcon();
-            File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Sunday.lnk")); AddStartMenu();
+            File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Bamboo Sunday.lnk")); AddStartMenu();
             SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
         }
         [System.Runtime.InteropServices.DllImport("shell32")] static extern void SHChangeNotify(int e, uint f, IntPtr a, IntPtr b);
 
         public static void AddStartMenu() {
-            string menu = Environment.GetFolderPath(Environment.SpecialFolder.Programs), f = Path.Combine(menu, "Sunday.lnk");
-            File.Delete(Path.Combine(menu, "OneTap.lnk")); // its name before
+            string menu = Environment.GetFolderPath(Environment.SpecialFolder.Programs), f = Path.Combine(menu, "Bamboo Sunday.lnk");
+            File.Delete(Path.Combine(menu, "OneTap.lnk")); File.Delete(Path.Combine(menu, "Sunday.lnk")); // its names before
             if (!File.Exists(f)) { Directory.CreateDirectory(Path.GetDirectoryName(f)); Shortcut.Create(f, Updater.Home, "", Dir, "Sunday", IconFile()); }
         }
 

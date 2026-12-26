@@ -36,38 +36,9 @@ function Combo($k) { [U]::keybd_event(0x11,0,0,[UIntPtr]::Zero); [U]::keybd_even
 New-Item -Force 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' | Out-Null; Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' HideFirstRunExperience 1 -Type DWord
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
 
-# windows somewhere on the desktop
-Set-Content "$HOME\Desktop\My notes.txt" 'hello'; Start-Process notepad "`"$HOME\Desktop\My notes.txt`""; Start-Process $chrome '--no-first-run --no-default-browser-check --disable-search-engine-choice-screen --window-position=60,40 --window-size=700,500 --new-window https://example.com'
-Start-Sleep 9
-@('tray=1','reuse=1','at=0','setup=Main','count=2','split=0.7|0.5|0.5',"slot0=web`t0`thttps://example.com/","slot1=notepad`t0`t",'setup=Study','count=2',"slot0=app`t0`t$env:WINDIR\System32\charmap.exe","slot1=notepad`t0`t") | Set-Content $dir\settings.txt
-Start-Process $exe '--tray'; Start-Sleep 6
-State '0 before'; Combo 0x31; Start-Sleep 5; State '1 Main at 70 percent'; Shot 'S1'
-Combo 0x32; Start-Sleep 5; State '2 Study by its own key'; Shot 'S2'
-Combo 0x30; Start-Sleep 3; State '3 put back (should match 0, charmap tucked away)'; Shot 'S3'
-
-Start-Process $exe; Start-Sleep 4; Shot 'W1'
-$g = Box 'Sunday' 'Left and right size'; "grip $g"; if ($g) { Drag ($g.X+$g.Width/2) ($g.Y+$g.Height/2) ($g.X-60) ($g.Y+$g.Height/2) }; Start-Sleep 1; Shot 'W2'
-Tap 'Sunday' 'New setup'; Tap 'Sunday' 'Chill'; Shot 'W3'; Get-Content $dir\settings.txt | Select-String 'setup|split|^at'
-Tap 'Sunday' 'Main'; Tap 'Sunday' 'Set up my screen'; Start-Sleep 4; Start-Process $exe; Start-Sleep 2; Shot 'W4'; Tap 'Sunday' 'Put it back'; Start-Sleep 2; State '4 put back by button'; Tap 'Sunday' 'Close'; Start-Sleep 1
-
-# picture, then draw on it
-Key 0x21; Start-Sleep 1; Shot 'P1'; Drag 100 100 800 560; Start-Sleep 3; Shot 'P2'
-Tap 'Screenshot taken' 'Draw on it'; Start-Sleep 2; Shot 'D1'
-Drag 250 420 480 250; Tap 'Draw on your screenshot' 'Circle'; Drag 500 200 700 330; Tap 'Draw on your screenshot' 'Hide'; Drag 260 262 560 312
-Tap 'Draw on your screenshot' 'Text'; Mouse 560 420; Down; Up; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('look here'); Start-Sleep 1; Shot 'D2'
-Tap 'Draw on your screenshot' 'Done, copy it'; Start-Sleep 3; Shot 'D3'; Copy-Item ([Environment]::GetFolderPath('MyPictures')+'\Screenshots\*drawn*.png') $out\drawn.png
-
-# send it to a pretend Bamboo
-$srv = Start-Process python -PassThru -WindowStyle Hidden -RedirectStandardError "$out\bamboo.log" -ArgumentList '-m','http.server','8123','--bind','127.0.0.1','--directory','test\site'
-New-Item -ItemType Directory -Force test\site | Out-Null; Copy-Item test\bamboo.html test\site\index.html; Start-Sleep 2
-Tap 'Screenshot taken' 'Send to Bamboo'; Start-Sleep 12; Shot 'B1'
-
-# film part of the screen while something moves
-Key 0x21; Start-Sleep 1; Mouse 575 80; Down; Up; Start-Sleep 1; Shot 'V1'; Drag 101 121 760 500; Start-Sleep 1; Shot 'V2'
-1..50 | % { Mouse (200+$_*9) (200+80*[math]::Sin($_/4)); Start-Sleep -Milliseconds 20 }
-Key 0x21; Start-Sleep 4; Shot 'V3'; Get-ChildItem ([Environment]::GetFolderPath('MyVideos')+'\Screen recordings') | % { "$($_.Name) $($_.Length)" }
-Copy-Item ([Environment]::GetFolderPath('MyVideos')+'\Screen recordings\*.mp4') $out\film.mp4
-Tap 'Screenshot taken' 'Send to Bamboo'; Start-Sleep 9; Shot 'B2'
-Get-Content $log | Select-Object -Last 3; if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }
-"still running: $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
+Copy-Item versions\OneTap-2.0.0.exe $dir\OneTap.exe
+$sh = New-Object -ComObject WScript.Shell; $l = $sh.CreateShortcut("$HOME\Desktop\Set up my screen.lnk"); $l.TargetPath = "$dir\OneTap.exe"; $l.Arguments = '--go'; $l.IconLocation = "$dir\sunday-1.ico,0"; $l.Save()
+Start-Sleep 4; Shot 'I1'; Start-Process $exe '--tray'; Start-Sleep 9; Shot 'I2'
+Get-ChildItem "$HOME\Desktop\*.lnk","$env:APPDATA\Microsoft\Windows\Start Menu\Programs\*.lnk" | % FullName; $n = $sh.CreateShortcut("$HOME\Desktop\Bamboo Sunday.lnk"); "=== 0 $($n.TargetPath) $($n.Arguments)"
+if (Test-Path $dir\last-problem.txt) { Get-Content $dir\last-problem.txt }
 Stop-Transcript | Out-Null
