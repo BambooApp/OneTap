@@ -31,7 +31,7 @@ namespace OneTap {
         public bool Open => open != null;
 
         // ---- hearing what is copied ----
-        uint seen; bool reading;
+        uint seen; bool reading; public Action<string> Words;
         public async void Changed() {
             if (Quiet > 0 || reading) return; reading = true;
             try {
@@ -46,7 +46,7 @@ namespace OneTap {
             foreach (var f in new[] { "ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore" }) if (d.GetDataPresent(f)) return;
             if (d.GetDataPresent("CanIncludeInClipboardHistory") && d.GetData("CanIncludeInClipboardHistory") is MemoryStream can && can.Length > 0 && can.ToArray().All(b => b == 0)) return;
             if (d.GetDataPresent(DataFormats.FileDrop) && d.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0) { Add('f', string.Join("\n", files), null); return; }
-            if (d.GetDataPresent(DataFormats.UnicodeText) && d.GetData(DataFormats.UnicodeText) is string s && s.Trim() != "") { if (s.Length <= 400000) Add('t', s, null); return; }
+            if (d.GetDataPresent(DataFormats.UnicodeText) && d.GetData(DataFormats.UnicodeText) is string s && s.Trim() != "") { if (s.Length <= 400000) Add('t', s, null); Words?.Invoke(s); return; }
             byte[] png = d.GetDataPresent("PNG") && d.GetData("PNG") is MemoryStream m ? m.ToArray() : null;
             if (png == null && Clipboard.ContainsImage()) {
                 var src = Clipboard.GetImage(); if (src == null) return; var flat = new FormatConvertedBitmap(src, PixelFormats.Bgr24, null, 0); flat.Freeze();

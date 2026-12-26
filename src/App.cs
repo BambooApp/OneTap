@@ -75,7 +75,7 @@ namespace OneTap {
             HwndSource.FromHwnd(hwnd).AddHook(Hook);
             F<TextBlock>("Ver").Text = Updater.Nice(Updater.Mine);
             if (test) {
-                foreach (var x in new[] { "card.xaml", "draw.xaml", "rec.xaml", "music.xaml", "musicrow.xaml", "clips.xaml", "ask.xaml" }) using (var s = asm.GetManifestResourceStream(x)) XamlReader.Load(s);
+                foreach (var x in new[] { "card.xaml", "draw.xaml", "rec.xaml", "music.xaml", "musicrow.xaml", "clips.xaml", "ask.xaml", "todo.xaml", "toast.xaml" }) using (var s = asm.GetManifestResourceStream(x)) XamlReader.Load(s);
                 Refresh(); return;
             }
             Undo.Load();
@@ -99,12 +99,12 @@ namespace OneTap {
             keep.Click += (_, __) => { cfg.Reuse = keep.IsChecked == true; cfg.Save(); Say(cfg.Reuse ? "I'll use tabs, notes and apps you already have open." : "I'll open new windows every time."); };
             Native.RegisterHotKey(hwnd, 2, 0x4000, 0x21); // also covers programs running as administrator
             PageUpKey.Start(() => app.Dispatcher.BeginInvoke((Action)TakeShot), () => app.Dispatcher.BeginInvoke((Action)Shot.Cancel));
-            clips = new Clips(w, hwnd); music = new Music(cfg, () => F<CheckBox>("MusicOn").IsChecked = cfg.Music);
+            clips = new Clips(w, hwnd); todo = new Todo(clips); music = new Music(cfg, () => F<CheckBox>("MusicOn").IsChecked = cfg.Music);
             var mus = F<CheckBox>("MusicOn"); mus.IsChecked = cfg.Music; if (cfg.Music) music.Start();
             mus.Click += (_, __) => { cfg.Music = mus.IsChecked == true; cfg.Save(); if (cfg.Music) { music.Start(); Say("Play a song and the bar shows up. Drag it anywhere."); } else { music.Stop(); Say("Music bar is off."); } };
             F<Button>("QShot").Click += async (_, __) => { w.Hide(); await Task.Delay(250); TakeShot(); };
-            F<Button>("QClip").Click += (_, __) => { w.Hide(); clips.Toggle(); }; F<Button>("QAsk").Click += (_, __) => { w.Hide(); Ask.Toggle(clips); };
-            Native.RegisterHotKey(hwnd, 18, 0x4003, 0x56); Native.RegisterHotKey(hwnd, 19, 0x4003, 0x42); Native.RegisterHotKey(hwnd, 20, 0x4003, 0x4D);
+            F<Button>("QClip").Click += (_, __) => { w.Hide(); clips.Toggle(); }; F<Button>("QList").Click += (_, __) => { w.Hide(); todo.Toggle(); }; F<Button>("QAsk").Click += (_, __) => { w.Hide(); Ask.Toggle(clips); };
+            Native.RegisterHotKey(hwnd, 18, 0x4003, 0x56); Native.RegisterHotKey(hwnd, 19, 0x4003, 0x42); Native.RegisterHotKey(hwnd, 20, 0x4003, 0x4D); Native.RegisterHotKey(hwnd, 21, 0x4003, 0x4E);
             Try(() => { if (!File.Exists(Config.DesktopIcon)) Config.AddDesktopIcon(); }); // always there, never asked about
 
             F<Button>("PickClose").Click += (_, __) => ClosePicker();
@@ -134,7 +134,7 @@ namespace OneTap {
                 m.Items.Add(new WF.ToolStripSeparator());
                 if (Recorder.Active) m.Items.Add("Stop filming", null, (_, __) => Recorder.Stop());
                 else m.Items.Add(new WF.ToolStripMenuItem("Take a picture or video", null, async (_, __) => { await Task.Delay(250); TakeShot(); }) { ShortcutKeyDisplayString = "Page Up" });
-                m.Items.Add(new WF.ToolStripMenuItem("Things you copied", null, (_, __) => clips.Toggle()) { ShortcutKeyDisplayString = "Ctrl+Alt+V" }); m.Items.Add(new WF.ToolStripMenuItem("Ask Bamboo", null, (_, __) => Ask.Toggle(clips)) { ShortcutKeyDisplayString = "Ctrl+Alt+B" });
+                m.Items.Add(new WF.ToolStripMenuItem("Things you copied", null, (_, __) => clips.Toggle()) { ShortcutKeyDisplayString = "Ctrl+Alt+V" }); m.Items.Add(new WF.ToolStripMenuItem("My list", null, (_, __) => todo.Toggle()) { ShortcutKeyDisplayString = "Ctrl+Alt+N" }); m.Items.Add(new WF.ToolStripMenuItem("Ask Bamboo", null, (_, __) => Ask.Toggle(clips)) { ShortcutKeyDisplayString = "Ctrl+Alt+B" });
                 m.Items.Add(new WF.ToolStripMenuItem(cfg.Music && !cfg.MusicSmall ? "Hide the music bar" : "Show the music bar", null, (_, __) => music.Flip()) { ShortcutKeyDisplayString = "Ctrl+Alt+M" });
                 m.Items.Add(new WF.ToolStripMenuItem("Open Sunday", null, (_, __) => Show()) { ShortcutKeyDisplayString = "Ctrl+Alt+1" });
                 m.Items.Add("Quit", null, (_, __) => app.Shutdown());
@@ -146,7 +146,7 @@ namespace OneTap {
             KeepUpdated();
         }
 
-        Clips clips; Music music; bool news;
+        Clips clips; Todo todo; Music music; bool news;
         async void KeepUpdated() {
             await Task.Delay(1500); // let the window appear first
             while (true) {
@@ -157,7 +157,7 @@ namespace OneTap {
                 while (DateTime.UtcNow - lastCheck < TimeSpan.FromMinutes(5) && !(look && DateTime.UtcNow - lastCheck > TimeSpan.FromSeconds(20))) await Task.Delay(500);
             }
             // Switch straight away, unless something is in the middle of happening.
-            while (busy || dragging || Shot.Active || Recorder.Active || Draw.Active || Ask.Active || clips.Open || F<Grid>("Picker").IsVisible || F<Grid>("Namer").IsVisible) await Task.Delay(300);
+            while (busy || dragging || Shot.Active || Recorder.Active || Draw.Active || Ask.Active || clips.Open || todo.Busy || F<Grid>("Picker").IsVisible || F<Grid>("Namer").IsVisible) await Task.Delay(300);
             if (w.IsVisible && w.WindowState == WindowState.Normal) {
                 Say("Updating to version " + Updater.Nice(ready) + "\u2026"); await Task.Delay(700);
                 Native.GetWindowRect(hwnd, out var r); Again = "--updated --at=" + r.L + "," + r.T;
@@ -172,8 +172,8 @@ namespace OneTap {
             if (p.Length == 2 && int.TryParse(p[0], out int x) && int.TryParse(p[1], out int y)) Native.SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, 0x15);
         }
 
-        public void Dispose() { Recorder.Finish(); tray.Visible = false; tray.Dispose(); for (int i = 2; i < 21; i++) Native.UnregisterHotKey(hwnd, i); }
-        IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) { if (msg == 0x31D) clips?.Changed(); if (msg == 0x312) { handled = true; int id = wp.ToInt32(); if (id == 2) TakeShot(); else if (id == 10) PutBack(); else if (id == 11) Summon(); else if (id == 18) clips.Toggle(); else if (id == 19) Ask.Toggle(clips); else if (id == 20) music.Flip(); else RunSetup(id - 11); } return IntPtr.Zero; }
+        public void Dispose() { Recorder.Finish(); tray.Visible = false; tray.Dispose(); for (int i = 2; i < 22; i++) Native.UnregisterHotKey(hwnd, i); }
+        IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) { if (msg == 0x31D) clips?.Changed(); if (msg == 0x312) { handled = true; int id = wp.ToInt32(); if (id == 2) TakeShot(); else if (id == 10) PutBack(); else if (id == 11) Summon(); else if (id == 18) clips.Toggle(); else if (id == 19) Ask.Toggle(clips); else if (id == 20) music.Flip(); else if (id == 21) todo.Toggle(); else RunSetup(id - 11); } return IntPtr.Zero; }
 
         public void Show() { look = true; int h = DateTime.Now.Hour; F<TextBlock>("Hello").Text = h < 5 || h >= 18 ? "Good evening" : h < 12 ? "Good morning" : "Good afternoon"; Refresh(); if (news) { news = false; Say("Updated to version " + Updater.Nice(Updater.Mine) + "."); } w.Show(); if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; w.Topmost = true; w.Activate(); F<Button>("Go").Focus(); }
 

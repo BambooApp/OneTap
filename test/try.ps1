@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Continue'
+﻿$ErrorActionPreference = 'Continue'
 $out = "$PWD\out"; New-Item -ItemType Directory -Force $out | Out-Null
 Start-Transcript "$out\log.txt" | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
@@ -42,16 +42,15 @@ $n=48000*40; $ms=New-Object IO.MemoryStream; $bw=New-Object IO.BinaryWriter $ms;
 $srv = Start-Process python -PassThru -WindowStyle Hidden -RedirectStandardError "$out\server.log" -ArgumentList '-m','http.server','8123','--bind','127.0.0.1','--directory','test\site'
 Start-Process $chrome '--no-first-run --no-default-browser-check --disable-search-engine-choice-screen --autoplay-policy=no-user-gesture-required --window-position=200,20 --window-size=800,600 --new-window http://127.0.0.1:8123/song.html'; Start-Sleep 12; Set-Content $dir\settings.txt 'tray=1'; 1..1 | % { Get-Process OneTap -ErrorAction SilentlyContinue | Stop-Process; Start-Sleep 1; Start-Process $exe '--tray'; Start-Sleep 7; "start ${_}: running $((Get-Process OneTap -ErrorAction SilentlyContinue).Count), problem $(Test-Path $dir\last-problem.txt)" }; Shot 'M1'
 
-Mouse 900 20; Start-Sleep 2; Shot 'N1'; $r = Box 'Music' 'Pause'; Mouse ($r.X+80) ($r.Y+40); Start-Sleep 1; Shot 'N2'
-function Bar { $q = $A::RootElement.FindFirst($T::Children, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Music'))); "$($q.Current.BoundingRectangle)" }
-"open $(Bar)"; Tap 'Music' 'Hide the music bar'; Start-Sleep 1; Mouse 900 20; Start-Sleep 1; Shot 'N3'; "hidden $(Bar)"; Mouse 44 676; Down; Up; Start-Sleep 1; "clicked $(Bar)"; Shot 'N4'
-Combo 0x4D; Start-Sleep 1; "key $(Bar)"; Combo 0x4D; Start-Sleep 1; "key again $(Bar)"
-$r = Box 'Music' 'Pause'; Drag ($r.X-120) ($r.Y+20) 1010 120; Start-Sleep 1; "right side $(Bar)"; Combo 0x4D; Start-Sleep 1; "small $(Bar)"; Shot 'N5'
-Get-Process OneTap | Stop-Process; Start-Sleep 1; Start-Process $exe '--tray'; Start-Sleep 7; "after restart $(Bar)"; Combo 0x4D; Start-Sleep 1; "open $(Bar)"
-[Windows.Forms.Clipboard]::SetImage([Drawing.Image]::FromFile("$PWD\icon.png")); Start-Sleep 1; Combo 0x42; Start-Sleep 2; Shot 'A1'; Tap 'Ask Bamboo' 'Add the picture you copied'; [Windows.Forms.SendKeys]::SendWait('What is a good pasta for tonight, with things I can buy near me and cook in under twenty minutes?'); Start-Sleep 1; Shot 'A2'; Key 0x1B; Start-Sleep 1
-Set-Clipboard 'the last thing'; Start-Sleep 1; Combo 0x42; Start-Sleep 2; Shot 'A3'; Key 0x1B; Start-Sleep 1; Combo 0x56; Start-Sleep 2; Shot 'A4'; Key 0x1B; Start-Sleep 1
-Key 0x21; Start-Sleep 1; Drag 100 100 600 460; Start-Sleep 3; Shot 'A5'; $w = $A::RootElement.FindAll($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Draw on it'))); if ($w.Count) { $r=$w[0].Current.BoundingRectangle; Mouse ($r.X+$r.Width/2) ($r.Y+$r.Height/2); Down; Up; Start-Sleep 2; Shot 'A6'; Key 0x1B; Start-Sleep 1 }
-Start-Sleep 1; Shot 'A7'; Key 0x21; Start-Sleep 2; Shot 'A8'; Mouse 575 80; Down; Up; Start-Sleep 1; Shot 'A9'; Drag 101 121 560 500; Start-Sleep 3; Shot 'B1'; Key 0x21; Start-Sleep 3; Shot 'B2'; "video $((Get-ChildItem ([Environment]::GetFolderPath('MyVideos')+'\Screen recordings') -ErrorAction SilentlyContinue).Length)"
-$ico=[Environment]::GetFolderPath('Desktop')+'\Bamboo Sunday.lnk'; "icon there $(Test-Path $ico)"; Remove-Item $ico; Get-Process OneTap | Stop-Process; Start-Sleep 1; Start-Process $exe; Start-Sleep 7; "icon back $(Test-Path $ico)"; Shot 'D1'
+$ok=[char]0x2705; $bad=[char]0x274C; function L { Get-Content $dir\my-list.txt -Encoding UTF8 }
+Combo 0x4E; Start-Sleep 2; Shot 'T1'; [Windows.Forms.SendKeys]::SendWait('Make the chat text bigger{ENTER}'); [Windows.Forms.SendKeys]::SendWait('Add a dark icon{ENTER}'); Start-Sleep 1
+Set-Clipboard "Things to do`r`n- New voice bug on iPhone`r`n- Pinning messages`r`n- Scroll bar in the message box"; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('^v'); Start-Sleep 1; Shot 'T2'; '-- after typing and pasting'; L
+Tap 'My list' 'Send 5 to Bamboo'; Start-Sleep 14; Shot 'T3'; '-- after sending'; L; Get-Content $out\server.log | Select-String 'sent' | % { [uri]::UnescapeDataString("$_") }
+Set-Clipboard "Here is how it went.`r`n`r`n- $ok Make the chat text bigger`r`n- $ok Added the dark icon`r`n- $bad New voice bug on iPhone - blocked until Jan 1`r`n- $ok **Pinning messages**: done`r`n- $bad Message box still shows its scrollbar"; Start-Sleep 2; Shot 'T4'; Tap 'Sunday says' 'Update my list'; Start-Sleep 2; Shot 'T5'; '-- after the answer'; L
+Tap 'My list' 'Yes, same'; Start-Sleep 1; Mouse 900 20; Start-Sleep 1; Shot 'T6'; '-- after yes, same'; L
+Tap 'My list' 'Clear done'; Start-Sleep 1; '-- after clear done'; L; Combo 0x4E; Start-Sleep 1; Remove-Item $dir\my-list.txt; Get-Process OneTap | Stop-Process; Start-Sleep 1; Start-Process $exe '--tray'; Start-Sleep 6
+Set-Clipboard "- $ok Cloud browser opens instantly`r`n- $ok My slow fixes: one last timing check left`r`n- $ok Pinning messages: done`r`n`r`nStill open`r`n- $bad New voice bug: nothing new, iPhone tests are blocked until the GitHub budget resets, which should be Fri Jan 1"; Start-Sleep 2; Shot 'T7'; Tap 'Sunday says' 'Add to my list'; Start-Sleep 2; Mouse 900 20; Start-Sleep 1; Shot 'T8'; '-- his own checklist'; L
+Set-Clipboard "$ok Order confirmed"; Start-Sleep 2; Shot 'T9'
+Combo 0x4E; Start-Sleep 1; Start-Process $exe; Start-Sleep 3; Shot 'D1'
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; "running $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null
