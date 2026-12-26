@@ -49,7 +49,7 @@ namespace OneTap {
                     File.WriteAllBytes(New, File.ReadAllBytes(Me));
                     PutInPlace(New);
                 }
-                try { Config.AddStartMenu(); } catch (Exception e) { Config.Log(e); }
+                try { Config.RefreshIcons(); Config.AddStartMenu(); } catch (Exception e) { Config.Log(e); }
                 Start(string.Join(" ", args));
                 return true;
             } catch (Exception e) { Config.Log(e); return false; } // can't install: still work from here

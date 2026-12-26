@@ -29,8 +29,8 @@ $exe = "$PWD\bin\Release\net48\OneTap.exe"; $chrome = "$env:ProgramFiles\Google\
 # An older Sunday with its desktop icon, then the new one takes over
 Copy-Item versions\OneTap-1.5.0.exe $dir\OneTap.exe
 $sh = New-Object -ComObject WScript.Shell; $l = $sh.CreateShortcut("$HOME\Desktop\Set up my screen.lnk"); $l.TargetPath = "$dir\OneTap.exe"; $l.Arguments = '--go'; $l.IconLocation = "$dir\OneTap.exe,0"; $l.Save()
-Start-Sleep 5; Shot 'I1'
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 5; Shot 'I1'
 Start-Process $exe; Start-Sleep 9; $n = $sh.CreateShortcut("$HOME\Desktop\Set up my screen.lnk"); "icon: $($n.IconLocation) args: $($n.Arguments)"
 Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\*.lnk" | % Name; if (Test-Path $dir\last-problem.txt) { Get-Content $dir\last-problem.txt }
-Shot 'I2'
+Get-Process OneTap | Stop-Process; Start-Sleep 3; Shot 'I2'
 Stop-Transcript | Out-Null
