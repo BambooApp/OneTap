@@ -75,6 +75,8 @@ namespace OneTap {
                 sx = nx; sl = nl; sr = nr; rects = Layout(n, area, sx, sl, sr);
             }
 
+            foreach (int i in on) if (Alive(wins[i]) && plans[i].Proc == "spotify") Shrink.Fit(wins[i]);
+
             var failed = new List<int>();
             foreach (int i in on) {
                 if (Alive(wins[i])) cfg.Slots[i].LastWindow = wins[i].ToInt64();
@@ -224,8 +226,10 @@ namespace OneTap {
                 if (Native.IsIconic(h) || Native.IsZoomed(h)) { Native.ShowWindowAsync(h, 9); Thread.Sleep(90); if (Native.IsIconic(h) || Native.IsZoomed(h)) continue; }
                 Native.GetWindowRect(h, out var w); var v = Native.Visible(h);
                 int l = want.L - (v.L - w.L), t = want.T - (v.T - w.T), r = want.R + (w.R - v.R), b = want.B + (w.B - v.B);
-                // Some apps (Spotify: 600 tall) turn down small sizes when asked. After two polite tries, set it without asking.
-                bool firm = i >= 2 && (v.W > want.W + 2 || v.H > want.H + 2);
+                // Spotify turns down anything under 800 x 600 when asked. It can be drawn smaller (Shrink), so after two polite
+                // tries its size is set without asking. Other apps keep their minimum: forced smaller, they'd hide their buttons.
+                bool firm = i >= 2 && (v.W > want.W + 2 || v.H > want.H + 2) && Shrink.Can(Native.ProcOf(h));
+                if (firm) { Shrink.Least(h, out int lw, out int lt); r = Math.Max(r, l + lw); b = Math.Max(b, t + lt); }
                 Native.SetWindowPos(h, IntPtr.Zero, l, t, r - l, b - t, NoActivate | (firm ? NoAsk : Async));
                 Thread.Sleep(60);
                 var now = Native.Visible(h);

@@ -57,6 +57,7 @@ namespace OneTap {
                     Native.GetWindowRect(h, out r); if (r.Near(m.Rect, 1)) break;
                 }
             }
+            foreach (var kv in list) if (kv.Value.Proc == "spotify" && Native.IsWindow(kv.Key) && !Native.IsIconic(kv.Key)) Shrink.Reset(kv.Key);
             var after = IntPtr.Zero; // and the same one in front
             foreach (var h in z) if (Native.IsWindow(h) && !Native.IsIconic(h)) { Native.SetWindowPos(h, after, 0, 0, 0, 0, 0x4013); after = h; }
             Save(); return n;
