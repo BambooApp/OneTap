@@ -50,16 +50,9 @@ Start-Sleep 5; Get-Process claude -ErrorAction SilentlyContinue | Stop-Process -
 $pt = "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\mspaint.exe||Paint"
 $tail = @('apps=6',"app=claudeapp`t","app=claude`t","app=chrome`t","app=spotify`t","app=notepad`t","app=start`t$pt",'setup=Work','count=2','split=0.5|0.5|0.5',"slot0=start`t0`t$pt","slot1=notepad`t0`t",'setup=Study','count=4','split=0.5|0.5|0.5',"slot0=claudeapp`t0`t","slot1=web`t0`thttps://github.com/","slot2=none`t0`t","slot3=notepad`t0`t")
 @('tray=1','reuse=1','music=0','at=0') + $tail | Set-Content $dir\settings.txt; Start-Process $exe; Start-Sleep 9; Shot 'S1'
-Start-Process mspaint; Start-Sleep 4; function P { "paint windows $((Get-Process mspaint -ErrorAction SilentlyContinue).Count)" }; P
-Combo 0x31; Start-Sleep 2; Tap 'Sunday' 'Set up my screen'; Start-Sleep 12; State 'paint was open by hand'; P
-Combo 0x31; Start-Sleep 2; Shot 'S2'; $r = $null
-function Mid($n) { $q = Box 'Sunday' $n; if ($q) { ,@(($q.X+$q.Width/2),($q.Y+$q.Height/2)) } }
-$c = Mid 'Paint. Drag onto your screen'; $n = Mid 'Notepad. Change'; Mouse $c[0] $c[1]; Down; 1..10 | % { Mouse ($c[0]+($n[0]-$c[0])*$_/10) ($c[1]+($n[1]-$c[1])*$_/10) }; Start-Sleep 1; Shot 'S3'; Up; Start-Sleep 1
-$c = Mid 'Notepad. Drag onto your screen'; $n = Mid 'Paint. Change'; Mouse $c[0] $c[1]; Down; 1..10 | % { Mouse ($c[0]+($n[0]-$c[0])*$_/10) ($c[1]+($n[1]-$c[1])*$_/10) }; Up; Start-Sleep 1; Shot 'S4'
-Tap 'Sunday' 'Set up my screen'; Start-Sleep 12; State 'swapped sides'; P
-Combo 0x31; Start-Sleep 2; $c = $null; $q = $A::RootElement.FindFirst($T::Children, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Sunday'))); $r = $q.Current.BoundingRectangle; Mouse ($r.X+$r.Width*.17) ($r.Y+$r.Height*.1); Down; Up; Start-Sleep 1; Shot 'S5'; Tap 'Sunday' 'Study'; Start-Sleep 1; Shot 'S6'
-Tap 'Sunday' 'Settings'; Start-Sleep 1; Shot 'S7'; Key 0x1B; Start-Sleep 1; Tap 'Sunday' 'Claude app. Change'; Start-Sleep 1; Shot 'S8'; Tap 'Sunday' 'Another app'; Start-Sleep 9; Shot 'S9'; Key 0x1B; Start-Sleep 1; Shot 'S10'
-Combo 0x31; Start-Sleep 1; $set = @('tray=1','reuse=1','music=0','at=0','apps=2',"app=start`t$((Get-StartApps | ? Name -eq 'Calculator').AppID)||Calculator","app=start`t$((Get-StartApps | ? Name -eq 'Claude').AppID)||Claude",'setup=Work','count=2','split=0.5|0.5|0.5',"slot0=start`t0`t$((Get-StartApps | ? Name -eq 'Calculator').AppID)||Calculator","slot1=start`t0`t$((Get-StartApps | ? Name -eq 'Claude').AppID)||Claude")
-Get-Process OneTap | Stop-Process -Force; $set | Set-Content $dir\settings.txt; Start-Process $exe '--go'; Start-Sleep 25; State 'calculator and claude, first'; Combo 0x31; Start-Sleep 2; Tap 'Sunday' 'Set up my screen'; Start-Sleep 12; State 'again'; Get-Content $dir\settings.txt | Select-String learned
+Tap 'Sunday' 'Add an app'; Start-Sleep 9; Shot 'S9'; Key 0x1B; Start-Sleep 1
+$q = $A::RootElement.FindFirst($T::Children, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Sunday'))); $r = $q.Current.BoundingRectangle; Mouse ($r.X+$r.Width*.17) ($r.Y+$r.Height*.1); Down; Up; Start-Sleep 1; Shot 'S5'; Tap 'Sunday' 'Study'; Start-Sleep 1; Shot 'S6'
+Tap 'Sunday' 'Settings'; Start-Sleep 1; Shot 'S7'; Key 0x1B; Start-Sleep 1; Tap 'Sunday' 'Claude app. Change'; Start-Sleep 1; Shot 'S8'; Key 0x1B; Start-Sleep 1
+Mouse ($r.X+$r.Width*.17) ($r.Y+$r.Height*.1); Down; Up; Start-Sleep 1; Tap 'Sunday' '+  New setup'; Start-Sleep 1; Shot 'S10'; Key 0x1B; Start-Sleep 7; Shot 'S11' 
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; "running $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null
