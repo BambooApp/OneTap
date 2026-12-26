@@ -419,9 +419,9 @@ namespace OneTap {
             var names = on.Select(i => cfg.Slots[i].Label).ToList();
             Say("Opening " + (names.Count == 1 ? names[0] : string.Join(", ", names.Take(names.Count - 1)) + " and " + names.Last()) + ".");
             foreach (int i in on) Leave(i);
-            var start = DateTime.UtcNow; List<int> bad;
+            var start = DateTime.UtcNow; List<int> bad; var engine = new Engine(cfg);
             try {
-                bad = await Task.Run(() => new Engine(cfg).Run((i, ok) => {
+                bad = await Task.Run(() => engine.Run((i, ok) => {
                     // let the tile finish leaving before it lands again
                     int wait = Motion ? (int)Math.Max(0, 240 + i * 90 - (DateTime.UtcNow - start).TotalMilliseconds) : 0;
                     Task.Delay(wait).ContinueWith(_ => app.Dispatcher.BeginInvoke((Action)(() => { if (ok) Land(i); })));
@@ -430,7 +430,7 @@ namespace OneTap {
             await Task.Delay(Motion ? 420 : 0);
             busy = false; Lock(false); HotKeys(); go.Content = "Set up my screen";
             for (int i = 0; i < 4; i++) Land(i);
-            if (bad.Count == 0) Say("All set. Everything is in its place.");
+            if (bad.Count == 0) Say(engine.TooBig.Count == 0 ? "All set. Everything is in its place." : "All set. " + cfg.Slots[engine.TooBig[0]].Label + " can't be that small, so it got a bit more room.");
             else {
                 Say((bad.Count == on.Count && on.Count > 1 ? "None of the apps opened. Try once more." : string.Join(" and ", bad.Select(i => cfg.Slots[i].Label)) + " didn't open. Tap the tile to pick something else."), true);
                 if (quiet) { w.Show(); w.Activate(); }

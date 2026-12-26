@@ -39,15 +39,13 @@ New-Item -Force 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' | Out-Null; Set-ItemPro
 
 
 "=== 0"
-Set-Content "$HOME\Desktop\My notes.txt" 'hello'; Start-Process notepad "`"$HOME\Desktop\My notes.txt`""; Start-Sleep 2
-@('tray=1','reuse=1','at=0','setup=Work','count=1',"slot0=notepad`t0`t",'setup=Study','count=2',"slot0=app`t0`t$env:WINDIR\System32\charmap.exe","slot1=notepad`t0`t") | Set-Content $dir\settings.txt
-Start-Process $exe '--tray'; Start-Sleep 6
-$f = New-Object Windows.Forms.Form; $f.Text='Always on top'; $f.StartPosition='Manual'; $f.Bounds='0,0,1024,720'; $f.BackColor='Maroon'; $f.TopMost=$true; $f.Show(); $f.Activate(); [Windows.Forms.Application]::DoEvents(); Start-Sleep 1
-function Wait($ms) { $e=(Get-Date).AddMilliseconds($ms); while ((Get-Date) -lt $e) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 15 } }
-function Top { ([U]::List() -split "`n")[0] }
-"start: $(Top)"; Combo 0x31; Wait 2000; "after key: $(Top)"; Shot 'T1'
-Combo 0x31; Wait 1000; "again: $(Top)"; Combo 0x31; Wait 1500; "third: $(Top)"; Combo 0x31; Wait 500; $f.Close(); [Windows.Forms.Application]::DoEvents()
-Combo 0x31; Start-Sleep 1; "open: $(Top)"; Key 0x0D; Start-Sleep 4; 'Enter:'; [U]::List(); Shot 'T2'
-Combo 0x31; Start-Sleep 1; if ((Top) -notmatch 'Sunday') { Combo 0x31; Start-Sleep 1 }; Key 0x32; Start-Sleep 5; 'Key 2:'; [U]::List()
+Invoke-WebRequest 'https://download.scdn.co/SpotifyFullSetupX64.exe' -OutFile sp.exe -UseBasicParsing; "installer $((Get-Item sp.exe).Length)"
+Start-Process .\sp.exe -ArgumentList '/extract',"$env:APPDATA\Spotify" -Wait; "spotify there: $(Test-Path $env:APPDATA\Spotify\Spotify.exe)"
+Start-Process $chrome '--no-first-run --no-default-browser-check --disable-search-engine-choice-screen --new-window https://appbamboo.co'; Start-Sleep 6
+# Spotify on top at 37 percent with the browser under it, as on his screen; on this 720 tall screen that is far below its 600
+@('tray=1','reuse=1','at=0','setup=Work','count=4','split=0.5|0.5|0.366',"slot0=notepad`t0`t","slot1=spotify`t0`t","slot2=web`t0`thttps://appbamboo.co/","slot3=app`t0`t$env:WINDIR\System32\charmap.exe") | Set-Content $dir\settings.txt
+Start-Process $exe '--tray'; Start-Sleep 5; Start-Process $exe '--go'; Start-Sleep 22; 'first:'; [U]::List(); Get-Content $log; Shot 'Z1'
+Mouse 760 120; Down; Up; Start-Sleep 3; 'after clicking on Spotify:'; [U]::List() -split "`n" | Select-String -Pattern 'spotify|Bamboo'; Shot 'Z2'
+Start-Process $exe '--go'; Start-Sleep 6; 'second tap:'; [U]::List() -split "`n" | Select-String -Pattern 'spotify|Bamboo'
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }
 Stop-Transcript | Out-Null

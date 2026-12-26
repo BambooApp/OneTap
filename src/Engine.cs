@@ -19,6 +19,8 @@ namespace OneTap {
         readonly ConcurrentDictionary<string, object> locks = new ConcurrentDictionary<string, object>();
         readonly Config cfg;
         HashSet<string> otherProcs = new HashSet<string>();
+        /// Apps that ended up bigger than asked, whatever we tried.
+        public readonly List<int> TooBig = new List<int>();
         public Engine(Config c) { cfg = c; }
 
         /// x: where left meets right. l, r: where top meets bottom on each side.
@@ -56,9 +58,10 @@ namespace OneTap {
             // refuse to go below a minimum size. Check again and shift the split if needed.
             Thread.Sleep(350);
             for (int pass = 0; pass < 2; pass++) {
-                foreach (int i in on) if (Alive(wins[i]) && !Native.Visible(wins[i]).Near(rects[i])) Place(wins[i], rects[i], 3);
+                foreach (int i in on) if (Alive(wins[i]) && !Native.Visible(wins[i]).Near(rects[i])) Place(wins[i], rects[i], 5);
                 var v = wins.Select((w, i) => Alive(w) ? Native.Visible(w) : rects[i]).ToArray();
                 bool Big(int i, bool wide) => on.Contains(i) && (wide ? v[i].W > rects[i].W + 2 : v[i].H > rects[i].H + 2);
+                foreach (int i in on) if ((Big(i, true) || Big(i, false)) && !TooBig.Contains(i)) { TooBig.Add(i); Config.Note($"tile {i} wants {v[i].W}x{v[i].H}, asked for {rects[i].W}x{rects[i].H}"); }
                 int nx = sx, nl = sl, nr = sr;
                 if (n > 1) {
                     if (Big(1, true) || Big(2, true)) nx = area.R - Math.Max(on.Contains(1) ? v[1].W : 0, on.Contains(2) ? v[2].W : 0);
@@ -216,12 +219,14 @@ namespace OneTap {
 
         // ---- placing ----
         static bool Place(IntPtr h, RECT want, int tries = 12) {
-            const uint NoActivate = 0x10, Async = 0x4000, NoMove = 2, NoSize = 1;
+            const uint NoAsk = 0x400, NoActivate = 0x10, Async = 0x4000, NoMove = 2, NoSize = 1;
             for (int i = 0; i < tries && Native.IsWindow(h); i++) {
                 if (Native.IsIconic(h) || Native.IsZoomed(h)) { Native.ShowWindowAsync(h, 9); Thread.Sleep(90); if (Native.IsIconic(h) || Native.IsZoomed(h)) continue; }
                 Native.GetWindowRect(h, out var w); var v = Native.Visible(h);
                 int l = want.L - (v.L - w.L), t = want.T - (v.T - w.T), r = want.R + (w.R - v.R), b = want.B + (w.B - v.B);
-                Native.SetWindowPos(h, IntPtr.Zero, l, t, r - l, b - t, NoActivate | Async);
+                // Some apps (Spotify: 600 tall) turn down small sizes when asked. After two polite tries, set it without asking.
+                bool firm = i >= 2 && (v.W > want.W + 2 || v.H > want.H + 2);
+                Native.SetWindowPos(h, IntPtr.Zero, l, t, r - l, b - t, NoActivate | (firm ? NoAsk : Async));
                 Thread.Sleep(60);
                 var now = Native.Visible(h);
                 // Close enough, or the right corner but the app insists on being bigger.
