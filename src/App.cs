@@ -300,8 +300,8 @@ namespace OneTap {
         void Use(string kind, string arg) { cfg.Slots[picking] = new Slot { Kind = kind, Arg = arg }; cfg.Save(); Paint(picking); ClosePicker(); Say(cfg.Slots[picking].Label + " will open there next time."); }
 
         void PickApp() {
-            var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose an app", Filter = "Apps|*.exe;*.lnk", DereferenceLinks = false, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms) };
-            if (d.ShowDialog(w) == true) Use("app", d.FileName);
+            var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose any app or file", Filter = "All files|*.*", DereferenceLinks = false, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms) };
+            if (d.ShowDialog(w) == true) UseFile(d.FileName);
         }
 
         void PickFile() {
