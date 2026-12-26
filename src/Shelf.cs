@@ -19,7 +19,8 @@ namespace OneTap {
         FrameworkElement Logo(Slot s, double size) {
             var box = new Grid { Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center, IsHitTestVisible = false }; var pic = Icons.Of(Icons.Key(s));
             Image Img(ImageSource src, double z) { var i = new Image { Source = src, Width = z, Height = z, Stretch = Stretch.Uniform }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); return i; }
-            if (pic != null) box.Children.Add(Img(pic, size));
+            if (pic != null && Icons.Dark(pic)) box.Children.Add(new Border { CornerRadius = new CornerRadius(size * .29), Background = Brushes.White, Child = Img(pic, size * .7) });
+            else if (pic != null) box.Children.Add(Img(pic, size));
             else box.Children.Add(new Border { CornerRadius = new CornerRadius(size * .29), Background = B(Tint(Art0(s))), Child = new System.Windows.Shapes.Path { Data = Geometry.Parse(s.Kind == "web" ? "M10,1 A9,9 0 1 1 9.99,1 M1,10 H19 M10,1 C5,6 5,14 10,19 C15,14 15,6 10,1" : "M1,3 H17 V15 H1 Z M1,7 H17"), Width = size * .42, Height = size * (s.Kind == "web" ? .42 : .32), Stretch = Stretch.Fill, Stroke = B("#0E1445"), StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
             // Claude twice: the one in the browser carries the browser's own logo on its corner.
             if (s.Kind == "claude" && Icons.Of("browser") is ImageSource br) box.Children.Add(new Border { Width = size * .48, Height = size * .48, CornerRadius = new CornerRadius(size * .24), Background = Brushes.White, Child = Img(br, size * .34), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -size * .13, -size * .1) });
@@ -119,13 +120,13 @@ namespace OneTap {
             Icons.Every(l => app.Dispatcher.BeginInvoke((Action)(() => { every = l; if (EveryOpen) FillEvery(); })), k => app.Dispatcher.BeginInvoke((Action)(() => { if (waiting.TryGetValue(k, out var spots)) foreach (var c in spots) c.Content = Logo((Slot)c.Tag, 48); })));
         }
         void CloseEvery() { if (!EveryOpen) return; F<Grid>("Every").Visibility = Visibility.Collapsed; waiting.Clear(); F<WrapPanel>("EveryList").Children.Clear(); }
-        void Chosen(Slot s) { if (target < 0) { AddApp(s); FillEvery(); return; } int t = target; CloseEvery(); if (!cfg.Apps.Any(a => Alike(a, s)) && cfg.Apps.Count < MostApps) AddApp(s); PlaceApp(s, t); Icons.Load(s).ContinueWith(_ => app.Dispatcher.BeginInvoke((Action)Redraw)); }
+        void Chosen(Slot s) { if (target < 0) { AddApp(s); FillEvery(); F<TextBox>("Seek").Focus(); F<TextBox>("Seek").SelectAll(); return; } int t = target; CloseEvery(); if (!cfg.Apps.Any(a => Alike(a, s)) && cfg.Apps.Count < MostApps) AddApp(s); PlaceApp(s, t); Icons.Load(s).ContinueWith(_ => app.Dispatcher.BeginInvoke((Action)Redraw)); }
 
         void FillEvery() {
             var list = F<WrapPanel>("EveryList"); list.Children.Clear(); waiting.Clear(); string q = F<TextBox>("Seek").Text.Trim();
             void Add(Slot s, string name) {
                 var pic = new ContentControl { Tag = s, Content = Logo(s, 48), Focusable = false, HorizontalAlignment = HorizontalAlignment.Center }; string key = Icons.Key(s); if (Icons.Of(key) == null) { if (!waiting.TryGetValue(key, out var l)) waiting[key] = l = new List<ContentControl>(); l.Add(pic); }
-                bool on = target < 0 && cfg.Apps.Any(a => Alike(a, s)); var b = new Button { Style = (Style)w.FindResource("App"), Width = 128, Padding = new Thickness(6, 16, 6, 12), FontSize = 14, ToolTip = name, Tag = on ? "on" : null, Content = new StackPanel { Children = { pic, new TextBlock { Text = name, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 10, 0, 0) } } } };
+                bool on = target < 0 && cfg.Apps.Any(a => Alike(a, s)); var b = new Button { Style = (Style)w.FindResource("App"), Width = 121, Padding = new Thickness(6, 16, 6, 12), FontSize = 14, ToolTip = name, Tag = on ? "on" : null, Content = new StackPanel { Children = { pic, new TextBlock { Text = name, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 10, 0, 0) } } } };
                 System.Windows.Automation.AutomationProperties.SetName(b, name); b.Click += (_, __) => { if (on) { var a = cfg.Apps.First(z => Alike(z, s)); Remove(a); FillEvery(); } else Chosen(Copy(s)); }; list.Children.Add(b);
             }
             if (Web(q) is Slot site) Add(site, "Add " + site.Label);

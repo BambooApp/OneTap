@@ -40,7 +40,8 @@ namespace OneTap {
             using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("music.xaml")) w = (Window)XamlReader.Load(s);
             Look.Apply(w); hwnd = new WindowInteropHelper(w).EnsureHandle(); SetWindowLongW(hwnd, -20, GetWindowLongW(hwnd, -20) | 0x08000080); // never takes the keyboard, not in Alt+Tab
             box = (StackPanel)w.FindName("Rows"); hide = (Button)w.FindName("Off"); big = (FrameworkElement)w.FindName("Big"); small = (FrameworkElement)w.FindName("Small");
-            hide.Click += (_, __) => Fold(true); Movable(small, () => Fold(false));
+            hide.Click += (_, __) => Fold(true); Movable(small, _ => () => Fold(false)); big.Cursor = Cursors.SizeAll;
+            Movable(big, d => { for (; d != null && d != big; d = VisualTreeHelper.GetParent(d)) foreach (var r in rows) if (d == r.F<Border>("Grab")) return () => OpenPlayer(r); return null; });
             // The X is there only while the mouse is.
             w.MouseEnter += (_, __) => { hide.IsHitTestVisible = true; hide.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(120))); };
             w.MouseLeave += (_, __) => { hide.IsHitTestVisible = false; hide.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(250)) { BeginTime = TimeSpan.FromMilliseconds(350) }); };
@@ -51,19 +52,24 @@ namespace OneTap {
         Row Make(string app) {
             var o = new Row { App = app }; using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("musicrow.xaml")) o.View = (FrameworkElement)XamlReader.Load(s);
             Press(o, "Prev", s => s.TrySkipPreviousAsync()); Press(o, "Play", s => s.TryTogglePlayPauseAsync()); Press(o, "Next", s => s.TrySkipNextAsync());
-            Movable(o.F<Border>("Grab"), () => OpenPlayer(o)); return o;
+            return o;
         }
 
-        /// Drag to move, or a plain click.
-        void Movable(FrameworkElement grab, Action click) {
-            System.Drawing.Point from = default; RECT start = default; bool held = false;
-            grab.MouseLeftButtonDown += (_, e) => { from = System.Windows.Forms.Cursor.Position; Native.GetWindowRect(hwnd, out start); held = true; moving = false; grab.CaptureMouse(); e.Handled = true; };
-            grab.MouseMove += (_, __) => {
-                if (!held) return; var p = System.Windows.Forms.Cursor.Position; int dx = p.X - from.X, dy = p.Y - from.Y;
-                if (moving || Math.Abs(dx) + Math.Abs(dy) > 5) { moving = true; Native.SetWindowPos(hwnd, IntPtr.Zero, start.L + dx, start.T + dy, 0, 0, 0x15); }
+        /// Take it anywhere, buttons included: past a few pixels it is a drag, before that a plain click.
+        void Movable(FrameworkElement all, Func<DependencyObject, Action> clicked) {
+            System.Drawing.Point from = default; RECT start = default; bool held = false; Action click = null;
+            bool In<T>(DependencyObject d) { for (; d != null && d != all; d = VisualTreeHelper.GetParent(d)) if (d is T) return true; return false; }
+            all.PreviewMouseLeftButtonDown += (_, e) => {
+                var src = e.OriginalSource as DependencyObject; if (hide.IsMouseOver) return; from = System.Windows.Forms.Cursor.Position; Native.GetWindowRect(hwnd, out start); held = true; moving = false; click = null;
+                if (!In<Button>(src)) { click = clicked(src); all.CaptureMouse(); e.Handled = true; } // a button keeps its own press until it turns out to be a drag
             };
-            grab.MouseLeftButtonUp += (_, __) => { if (!held) return; held = false; grab.ReleaseMouseCapture(); if (moving) { moving = false; Dropped(); } else click(); };
-            grab.LostMouseCapture += (_, __) => { if (held) { held = false; if (moving) { moving = false; Dropped(); } } };
+            all.PreviewMouseMove += (_, e) => {
+                if (!held) return; if (e.LeftButton != MouseButtonState.Pressed) { held = moving = false; return; } var p = System.Windows.Forms.Cursor.Position; int dx = p.X - from.X, dy = p.Y - from.Y;
+                if (!moving && Math.Abs(dx) + Math.Abs(dy) > 5) { moving = true; if (!all.IsMouseCaptured) all.CaptureMouse(); }
+                if (moving) { Native.SetWindowPos(hwnd, IntPtr.Zero, start.L + dx, start.T + dy, 0, 0, 0x15); e.Handled = true; }
+            };
+            all.PreviewMouseLeftButtonUp += (_, e) => { if (!held) return; held = false; bool m = moving; moving = false; if (all.IsMouseCaptured) all.ReleaseMouseCapture(); if (m) { Dropped(); e.Handled = true; } else click?.Invoke(); };
+            all.LostMouseCapture += (_, e) => { if (held && e.OriginalSource == all) { held = false; if (moving) { moving = false; Dropped(); } } };
         }
 
         void Shape() { big.Visibility = cfg.MusicSmall ? Visibility.Collapsed : Visibility.Visible; small.Visibility = cfg.MusicSmall ? Visibility.Visible : Visibility.Collapsed; }

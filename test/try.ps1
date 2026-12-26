@@ -55,10 +55,13 @@ $c = Mid 'Chrome. Drag onto your screen'; $n = Mid 'Notepad. Change'
 Mouse $c[0] $c[1]; Down; 1..10 | % { Mouse ($c[0]+($n[0]-$c[0])*$_/10) ($c[1]+($n[1]-$c[1])*$_/10) }; Start-Sleep 1; Shot 'S2'; Up; Start-Sleep 1; 'chrome dropped top right'; C; Shot 'S3'
 $p = Mid 'Notepad. Drag onto your screen'; $q = Mid 'Claude app. Drag onto your screen'; Mouse $p[0] $p[1]; Down; 1..10 | % { Mouse ($p[0]+($q[0]-15-$p[0])*$_/10) ($p[1]) }; Start-Sleep 1; Shot 'S4'; Up; Start-Sleep 1; 'notepad dragged to the front'; C
 Tap 'Sunday' 'Notepad. Drag onto your screen'; Tap 'Sunday' 'Claude app. Change'; Start-Sleep 1; 'notepad clicked, then the left spot'; C
-Tap 'Sunday' 'Add an app'; Start-Sleep 14; Shot 'S5'; [Windows.Forms.SendKeys]::SendWait('paint'); Start-Sleep 1; Shot 'S6'; Tap 'Sunday' 'Paint'; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('^ayoutube.com'); Start-Sleep 1; Tap 'Sunday' 'Add youtube.com'; Start-Sleep 5; Key 0x1B; Start-Sleep 1; Shot 'S7'; 'paint and youtube added'; C
+Tap 'Sunday' 'Add an app'; Start-Sleep 14; Shot 'S5'; [Windows.Forms.SendKeys]::SendWait('paint'); Start-Sleep 1; Shot 'S6'; Tap 'Sunday' 'Paint'; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('^ayoutube.com'); Start-Sleep 1; Shot 'S11'; Tap 'Sunday' 'Add youtube.com'; Start-Sleep 5; Key 0x1B; Start-Sleep 1; Shot 'S7'; 'paint and youtube added'; C
 $c = Mid 'Paint. Drag onto your screen'; $n = Mid 'Chrome. Change'; if ($c -and $n) { Mouse $c[0] $c[1]; Down; 1..10 | % { Mouse ($c[0]+($n[0]-$c[0])*$_/10) ($c[1]+($n[1]-$c[1])*$_/10) }; Up; Start-Sleep 1 }
 $c = Mid 'Spotify. Drag onto your screen'; Mouse $c[0] $c[1]; Start-Sleep 1; Shot 'S8'; Mouse ($c[0]+15) ($c[1]-15); Down; Up; Start-Sleep 1; 'paint top right, spotify removed'; C
-Tap 'Sunday' 'Paint. Change'; Start-Sleep 1; Shot 'S9'; Key 0x1B; Start-Sleep 1; Tap 'Sunday' 'Set up my screen'; Start-Sleep 16; State 'set up'; Shot 'S10'
-Get-Process OneTap | Stop-Process -Force; Start-Process $exe; Start-Sleep 6; 'after restart'; C
+Tap 'Sunday' 'Paint. Change'; Start-Sleep 1; Shot 'S9'; Key 0x1B; Start-Sleep 1; Tap 'Sunday' 'Close'; (Get-Content $dir\settings.txt) -replace '^music=0','music=1' | Set-Content $dir\settings.txt; Get-Process OneTap | Stop-Process -Force; Start-Process $exe '--tray'; Start-Sleep 8
+function Bar { $q = $A::RootElement.FindFirst($T::Children, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Music'))); "$($q.Current.BoundingRectangle)" }
+"bar $(Bar)"; Shot 'Z1'; $r = Box 'Music' 'Pause'; Drag ($r.X-2) ($r.Y-10) ($r.X+198) ($r.Y-210); Start-Sleep 1; "by the background $(Bar)"
+$r = Box 'Music' 'Pause'; Drag ($r.X+20) ($r.Y+20) ($r.X+120) ($r.Y-80); Start-Sleep 1; "by the pause button $(Bar), still playing $([bool](Box 'Music' 'Pause'))"
+$r = Box 'Music' 'Pause'; Drag ($r.X-150) ($r.Y+15) ($r.X-250) ($r.Y+115); Start-Sleep 1; "by the title $(Bar)"; Tap 'Music' 'Pause'; Start-Sleep 2; "a plain press pauses: $([bool](Box 'Music' 'Play'))"; Shot 'Z2' 
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; "running $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null

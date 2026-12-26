@@ -75,6 +75,13 @@ namespace OneTap {
             while (((IEnumShellItems)en).Next(1, out var i, out uint got) == 0 && got == 1) { string n = Name(i, 0), id = Name(i, 0x80018001); if (n != null && id != null) each(n, id, i); }
         }
 
+        /// A black logo would vanish on the dark window.
+        static readonly Dictionary<ImageSource, bool> dark = new Dictionary<ImageSource, bool>();
+        public static bool Dark(ImageSource i) {
+            if (i == null) return false; if (dark.TryGetValue(i, out bool d)) return d; if (!(i is BitmapSource b)) return false; var f = new FormatConvertedBitmap(b, PixelFormats.Bgra32, null, 0); int w = f.PixelWidth, h = f.PixelHeight; var px = new byte[w * h * 4]; f.CopyPixels(px, w * 4, 0);
+            long n = 0, sum = 0; for (int k = 0; k < px.Length; k += 4) if (px[k + 3] > 100) { n++; sum += (px[k] + px[k + 1] * 6 + px[k + 2] * 3) / 10; } return dark[i] = n > 0 && n < (long)w * h * 95 / 100 && sum / n < 62;
+        }
+
         /// Looks them up away from the window, so nothing waits. Then says so.
         public static Task Load(params Slot[] more) {
             var done = new TaskCompletionSource<bool>();
@@ -121,9 +128,10 @@ namespace OneTap {
         }
         static string Name(IShellItem i, uint form) { try { i.GetDisplayName(form, out var p); string s = Marshal.PtrToStringUni(p); Marshal.FreeCoTaskMem(p); return s; } catch (Exception e) when (e is COMException || e is ArgumentException) { return null; } }
 
-        static ImageSource Image(string path) {
+        static ImageSource Image(string path) => Image(path, 256);
+        static ImageSource Image(string path, int size) {
             var want = typeof(IShellItemImageFactory).GUID; if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref want, out object o) != 0) return null;
-            if (((IShellItemImageFactory)o).GetImage(new SIZE { X = 256, Y = 256 }, 0x5, out var bmp) != 0) return null; // the picture itself, never a preview
+            if (((IShellItemImageFactory)o).GetImage(new SIZE { X = size, Y = size }, 0x5, out var bmp) != 0) return null; // the picture itself, never a preview
             var dc = GetDC(IntPtr.Zero);
             try {
                 GetObjectW(bmp, Marshal.SizeOf<BITMAP>(), out var b); int w = b.W, h = Math.Abs(b.H); if (w < 1 || h < 1 || b.Bpp != 32) return null;
@@ -135,6 +143,8 @@ namespace OneTap {
                 }
                 // Some come with a wide empty edge. Cut it, so they all look one size.
                 int l = w, t = h, r = -1, d = -1; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3] > 12) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > d) d = y; }
+                // An old app with only a small picture gets it in the middle of a big empty frame. Ask for the small one then.
+                if (size == 256 && w == 256) { int ink = 0; for (int y = 6; y < h - 6; y++) for (int x = 6; x < w - 6; x++) if (px[(y * w + x) * 4 + 3] > 12) ink++; if (ink < 60 * 60) return Image(path, 48); }
                 if (r < 0) return null; int s = Math.Max(r - l, d - t) + 1; int cx = (l + r + 1 - s) / 2, cy = (t + d + 1 - s) / 2; cx = Math.Max(0, Math.Min(cx, w - s)); cy = Math.Max(0, Math.Min(cy, h - s));
                 var all = BitmapSource.Create(w, h, 96, 96, PixelFormats.Pbgra32, null, px, w * 4); var cut = new CroppedBitmap(all, new Int32Rect(cx, cy, Math.Min(s, w), Math.Min(s, h))); var flat = new WriteableBitmap(cut); flat.Freeze(); return flat;
             } finally { ReleaseDC(IntPtr.Zero, dc); DeleteObject(bmp); }
