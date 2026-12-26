@@ -81,6 +81,13 @@ namespace OneTap {
             Undo.Load();
             F<Grid>("Bar").MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) w.DragMove(); };
             w.Deactivated += (_, __) => { if (!rising) w.Topmost = false; }; // on top until you click something else
+            // Settings drop down under their button. A click anywhere else, or Esc, puts them away.
+            var drop = F<Grid>("Drop"); void Drop(bool on) {
+                drop.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (!on || !SystemParameters.ClientAreaAnimation) return; var t = new TranslateTransform(); F<Border>("DropCard").RenderTransform = t;
+                t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-14, 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } }); drop.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(130)));
+            }
+            F<Button>("Gear").Click += (_, __) => Drop(true); F<Border>("DropCard").MouseLeftButtonDown += (_, e) => e.Handled = true; drop.MouseLeftButtonDown += (_, e) => { Drop(false); e.Handled = true; }; w.Deactivated += (_, __) => Drop(false);
+            w.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && drop.IsVisible) { Drop(false); F<Button>("Gear").Focus(); e.Handled = true; } };
             F<Button>("Min").Click += (_, __) => w.WindowState = WindowState.Minimized;
             F<Button>("Close").Click += (_, __) => Hide();
             w.Closing += (_, e) => { e.Cancel = true; Hide(); };
