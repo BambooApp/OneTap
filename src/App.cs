@@ -105,8 +105,7 @@ namespace OneTap {
             F<Button>("QShot").Click += async (_, __) => { w.Hide(); await Task.Delay(250); TakeShot(); };
             F<Button>("QClip").Click += (_, __) => { w.Hide(); clips.Toggle(); }; F<Button>("QAsk").Click += (_, __) => { w.Hide(); Ask.Toggle(clips); };
             Native.RegisterHotKey(hwnd, 18, 0x4003, 0x56); Native.RegisterHotKey(hwnd, 19, 0x4003, 0x42); Native.RegisterHotKey(hwnd, 20, 0x4003, 0x4D);
-            F<Button>("Desk").Click += (_, __) => Try(() => { Config.AddDesktopIcon(); DeskLabel(); Say("Done. Double-click \u201cBamboo Sunday\u201d on your desktop any time."); });
-            DeskLabel();
+            Try(() => { if (!File.Exists(Config.DesktopIcon)) Config.AddDesktopIcon(); }); // always there, never asked about
 
             F<Button>("PickClose").Click += (_, __) => ClosePicker();
             F<Rectangle>("Shade").MouseLeftButtonDown += (_, __) => ClosePicker();
@@ -199,7 +198,6 @@ namespace OneTap {
 
         void Say(string s, bool bad = false) { var t = F<TextBlock>("Status"); t.Text = s; t.Foreground = bad ? B("#FFC46B") : B("#A7A7AD"); }
         void Try(Action a) { try { a(); } catch (Exception e) { Say("Windows didn't allow that: " + e.Message, true); } }
-        void DeskLabel() => F<Button>("Desk").Content = File.Exists(Config.DesktopIcon) ? "The icon is on your desktop" : "Put a one-tap icon on my desktop";
 
         // ---- picture of the monitor ----
         void Refresh() {

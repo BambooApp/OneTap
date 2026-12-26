@@ -52,5 +52,6 @@ Get-Process OneTap | Stop-Process; Start-Sleep 1; Start-Process $exe '--tray'; S
 Set-Clipboard 'the last thing'; Start-Sleep 1; Combo 0x42; Start-Sleep 2; Shot 'A3'; Key 0x1B; Start-Sleep 1; Combo 0x56; Start-Sleep 2; Shot 'A4'; Key 0x1B; Start-Sleep 1
 Key 0x21; Start-Sleep 1; Drag 100 100 600 460; Start-Sleep 3; Shot 'A5'; $w = $A::RootElement.FindAll($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Draw on it'))); if ($w.Count) { $r=$w[0].Current.BoundingRectangle; Mouse ($r.X+$r.Width/2) ($r.Y+$r.Height/2); Down; Up; Start-Sleep 2; Shot 'A6'; Key 0x1B; Start-Sleep 1 }
 Start-Sleep 1; Shot 'A7'; Key 0x21; Start-Sleep 2; Shot 'A8'; Mouse 575 80; Down; Up; Start-Sleep 1; Shot 'A9'; Drag 101 121 560 500; Start-Sleep 3; Shot 'B1'; Key 0x21; Start-Sleep 3; Shot 'B2'; "video $((Get-ChildItem ([Environment]::GetFolderPath('MyVideos')+'\Screen recordings') -ErrorAction SilentlyContinue).Length)"
+$ico=[Environment]::GetFolderPath('Desktop')+'\Bamboo Sunday.lnk'; "icon there $(Test-Path $ico)"; Remove-Item $ico; Get-Process OneTap | Stop-Process; Start-Sleep 1; Start-Process $exe; Start-Sleep 7; "icon back $(Test-Path $ico)"; Shot 'D1'
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; "running $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null
