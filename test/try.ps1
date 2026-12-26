@@ -46,6 +46,6 @@ $set = @('tray=1','reuse=1','music=0','at=0','setup=Work','count=2','split=0.5|0
 Get-Process OneTap | Stop-Process; Start-Sleep 1; $set | Set-Content $dir\settings.txt; Start-Process $exe; Start-Sleep 6
 $w=$A::RootElement.FindFirst($T::Children,(New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Sunday'))); $r=$w.Current.BoundingRectangle; Mouse ($r.X+$r.Width*.36) ($r.Y+$r.Height*.3); Down; Up; Start-Sleep 1; Shot 'P1'; Tap 'Sunday' 'Chrome'; Start-Sleep 1; Shot 'P2'; Get-Content $dir\settings.txt | Select-String 'slot0'
 Tap 'Sunday' 'Set up my screen'; Start-Sleep 14; Shot 'P3'; State 'chrome opens beside the song tab'
-Tap 'Sunday' 'Set up my screen'; Combo 0x31; Start-Sleep 9; Shot 'P4'; State 'again: both reused'
+Combo 0x31; Start-Sleep 2; Tap 'Sunday' 'Set up my screen'; Start-Sleep 9; Shot 'P4'; State 'again: both reused'
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; "running $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null
