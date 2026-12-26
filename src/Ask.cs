@@ -19,7 +19,7 @@ namespace OneTap {
 
         Ask(Clips c) {
             clips = c; using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("ask.xaml")) w = (Window)XamlReader.Load(s);
-            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("onetap.ico")) F<Image>("Logo").Source = System.Windows.Media.Imaging.BitmapFrame.Create(s, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("onetap.ico")) F<Image>("Logo").Source = System.Linq.Enumerable.First(System.Linq.Enumerable.OrderByDescending(System.Windows.Media.Imaging.BitmapDecoder.Create(s, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames, f => f.PixelWidth));
             Look.Apply(w); var q = F<TextBox>("Words");
             q.TextChanged += (_, __) => F<UIElement>("Ghost").Visibility = q.Text == "" ? Visibility.Visible : Visibility.Collapsed;
             w.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && !busy) { Close(); e.Handled = true; } else if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0) { Send(); e.Handled = true; } };

@@ -35,10 +35,14 @@ namespace OneTap {
             Look.Apply(w); hwnd = new WindowInteropHelper(w).EnsureHandle(); SetWindowLongW(hwnd, -20, GetWindowLongW(hwnd, -20) | 0x08000080); // never takes the keyboard, not in Alt+Tab
             Press("Prev", s => s.TrySkipPreviousAsync()); Press("Play", s => s.TryTogglePlayPauseAsync()); Press("Next", s => s.TrySkipNextAsync());
             F<Button>("Off").Click += (_, __) => { cfg.Music = false; cfg.Save(); Hide(); off(); };
-            var grab = F<Border>("Grab"); System.Windows.Point? from = null;
-            grab.MouseLeftButtonDown += (_, e) => { from = e.GetPosition(w); };
-            grab.MouseMove += (_, e) => { if (from is System.Windows.Point p && e.LeftButton == MouseButtonState.Pressed && (e.GetPosition(w) - p).Length > 4) { from = null; moving = true; try { w.DragMove(); } finally { moving = false; Dropped(); } } };
-            grab.MouseLeftButtonUp += (_, __) => { if (from != null) { from = null; OpenPlayer(); } };
+            var grab = F<Border>("Grab"); System.Drawing.Point from = default; RECT start = default; bool held = false;
+            grab.MouseLeftButtonDown += (_, e) => { from = System.Windows.Forms.Cursor.Position; Native.GetWindowRect(hwnd, out start); held = true; moving = false; grab.CaptureMouse(); e.Handled = true; };
+            grab.MouseMove += (_, __) => {
+                if (!held) return; var p = System.Windows.Forms.Cursor.Position; int dx = p.X - from.X, dy = p.Y - from.Y;
+                if (moving || Math.Abs(dx) + Math.Abs(dy) > 5) { moving = true; Native.SetWindowPos(hwnd, IntPtr.Zero, start.L + dx, start.T + dy, 0, 0, 0x15); }
+            };
+            grab.MouseLeftButtonUp += (_, __) => { if (!held) return; held = false; grab.ReleaseMouseCapture(); if (moving) { moving = false; Dropped(); } else OpenPlayer(); };
+            grab.LostMouseCapture += (_, __) => { if (held) { held = false; if (moving) { moving = false; Dropped(); } } };
             tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) }; tick.Tick += (_, __) => Update(); 
         }
 

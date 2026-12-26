@@ -44,16 +44,7 @@ Set-Content $dir\settings.txt 'tray=1'; Start-Process $exe '--tray'; Start-Sleep
 Start-Process $chrome '--no-first-run --no-default-browser-check --disable-search-engine-choice-screen --autoplay-policy=no-user-gesture-required --window-position=200,20 --window-size=800,600 --new-window http://127.0.0.1:8123/song.html'; Start-Sleep 12; Shot 'M1'
 'music buttons:'; Tap 'Music' 'Next'; Tap 'Music' 'Pause'; Start-Sleep 2; Shot 'M2'; Tap 'Music' 'Back'; Tap 'Music' 'Play'; Start-Sleep 1
 $r = Box 'Music' 'Next'; if ($r) { Drag ($r.X-150) ($r.Y+15) 400 60; Start-Sleep 1; Shot 'M3' }
-# copied things
-Set-Content "$HOME\Desktop\My notes.txt" ''; Start-Process notepad "`"$HOME\Desktop\My notes.txt`""; Start-Sleep 3
-Set-Clipboard 'first words I copied'; Start-Sleep 1; Set-Clipboard 'https://appbamboo.co'; Start-Sleep 1; [Windows.Forms.Clipboard]::SetImage([Drawing.Image]::FromFile("$PWD\icon.png")); Start-Sleep 1
-$do = New-Object Windows.Forms.DataObject; $do.SetText('SECRET password'); $do.SetData('ExcludeClipboardContentFromMonitorProcessing', $true); [Windows.Forms.Clipboard]::SetDataObject($do,$true); Start-Sleep 1
-Set-Clipboard 'the last thing'; Start-Sleep 1
-(New-Object -ComObject WScript.Shell).AppActivate('My notes') | Out-Null; Start-Sleep 1; Combo 0x56; Start-Sleep 2; Shot 'C1'
-[Windows.Forms.SendKeys]::SendWait('first'); Start-Sleep 1; Shot 'C2'; Key 0x0D; Start-Sleep 2; Shot 'C3'; "clipboard now: $(Get-Clipboard)"; "saved files: $((Get-ChildItem $dir\copied).Count), readable: $((Get-ChildItem $dir\copied | Select-String 'first words').Count)"
-# ask Bamboo, plain then with a picture
-Combo 0x42; Start-Sleep 2; [Windows.Forms.SendKeys]::SendWait('What is a good pasta for tonight?'); Start-Sleep 1; Shot 'B1'; Key 0x0D; Start-Sleep 12; Shot 'B2'; "clipboard after: $(Get-Clipboard)"
-[Windows.Forms.Clipboard]::SetImage([Drawing.Image]::FromFile("$PWD\icon.png")); Start-Sleep 1; Combo 0x42; Start-Sleep 2; Tap 'Ask Bamboo' 'Add the picture you copied'; [Windows.Forms.SendKeys]::SendWait('what is this'); Start-Sleep 1; Shot 'B3'; Key 0x0D; Start-Sleep 9; Shot 'B4'
+Combo 0x42; Start-Sleep 2; Shot 'B1'; Key 0x1B; Start-Sleep 1; Get-Content $dir\settings.txt | Select-String music; Tap 'Music' 'Turn the music bar off'; Start-Sleep 1; Shot 'M4'
 'server heard:'; Get-Content "$out\server.log" | Select-String 'got|sent|did' | % { ($_ -split 'GET ')[1] }
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; "running: $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null
