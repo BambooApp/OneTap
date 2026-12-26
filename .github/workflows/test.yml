@@ -1,16 +1,28 @@
 name: Try it on Windows
 on: { push: { branches: [try] } }
-permissions: { contents: write }
+permissions: { contents: read }
 jobs:
   try:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - run: dotnet build -c Release -p:Version=9.0.0 -p:TestFeed=1
-      - run: powershell -ExecutionPolicy Bypass -File test/try.ps1
+      - run: powershell -ExecutionPolicy Bypass -File test/try.ps1 quiet
+      - uses: LABSN/sound-ci-helpers@v1
+      - run: powershell -ExecutionPolicy Bypass -File test/try.ps1 loud
       - if: always()
-        shell: bash
-        run: |
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: out }
+  keep:
+    needs: try
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: out, path: out }
+      - run: |
           cd out && git init -q -b results && git add -A && git -c user.name=test -c user.email=test@users.noreply.github.com commit -qm results
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" results

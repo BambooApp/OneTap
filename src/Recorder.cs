@@ -95,14 +95,14 @@ namespace OneTap {
         void Film() {
             const int fps = 30; double k = Math.Min(1, Math.Min(3840.0 / area.W, 2160.0 / area.H));
             int w = Math.Max(64, (int)(area.W * k) & ~1), h = Math.Max(64, (int)(area.H * k) & ~1);
-            IntPtr scr = IntPtr.Zero, mem = IntPtr.Zero, dib = IntPtr.Zero; Film2 film = null;
+            IntPtr scr = IntPtr.Zero, mem = IntPtr.Zero, dib = IntPtr.Zero; Film2 film = null; Sound sound = null;
             timeBeginPeriod(1);
             try {
-                film = new Film2(file, w, h, fps);
+                sound = Sound.TryOpen(); film = new Film2(file, w, h, fps, sound?.Rate ?? 0); if (!film.HasSound) { sound?.Dispose(); sound = null; }
                 scr = GetDC(IntPtr.Zero); mem = CreateCompatibleDC(scr);
                 var b = new BMI { size = 40, w = w, h = -h, planes = 1, bits = 32 };
                 dib = CreateDIBSection(scr, ref b, 0, out IntPtr bits, IntPtr.Zero, 0); SelectObject(mem, dib); SetStretchBltMode(mem, 4);
-                var t = Stopwatch.StartNew(); long n = 0, last = -1;
+                sound?.Begin(film); var t = Stopwatch.StartNew(); long n = 0, last = -1;
                 do {
                     if (w == area.W && h == area.H) BitBlt(mem, 0, 0, w, h, scr, area.L, area.T, 0x00CC0020); else StretchBlt(mem, 0, 0, w, h, scr, area.L, area.T, area.W, area.H, 0x00CC0020);
                     Mouse(mem, k); GdiFlush();
@@ -112,9 +112,9 @@ namespace OneTap {
                     double due = t.Elapsed.TotalMilliseconds; double next = Math.Ceiling((due + 1) * fps / 1000) * 1000 / fps;
                     int rest = (int)(next - due); if (rest > 0) Thread.Sleep(rest);
                 } while (!stop || n < 5);
-                film.Finish(); Config.Note($"film {w}x{h}, {n} pictures in {t.Elapsed.TotalSeconds:0.0} s, pointer {pointer}");
+                sound?.End(last + 10000000L / fps); film.Finish(); Config.Note((sound?.Report ?? "no sound") + ". " + $"film {w}x{h}, {n} pictures in {t.Elapsed.TotalSeconds:0.0} s, pointer {pointer}");
             } catch (Exception e) { error = e; Config.Log(e); }
-            finally { film?.Dispose(); if (mem != IntPtr.Zero) DeleteDC(mem); if (dib != IntPtr.Zero) DeleteObject(dib); if (scr != IntPtr.Zero) ReleaseDC(IntPtr.Zero, scr); timeEndPeriod(1); }
+            finally { sound?.End(0); sound?.Dispose(); film?.Dispose(); if (mem != IntPtr.Zero) DeleteDC(mem); if (dib != IntPtr.Zero) DeleteObject(dib); if (scr != IntPtr.Zero) ReleaseDC(IntPtr.Zero, scr); timeEndPeriod(1); }
         }
 
         int pointer;
@@ -144,18 +144,23 @@ namespace OneTap {
         static Guid Id(string s) => new Guid(s);
         static readonly Guid Major = Id("48eba18e-f8c9-4687-bf11-0a74c9f96a8f"), Sub = Id("f7e34c9a-42e8-4714-b74b-cb29d72c35e5"), Video = Id("73646976-0000-0010-8000-00AA00389B71"), H264 = Id("34363248-0000-0010-8000-00AA00389B71"), Rgb = Id("00000016-0000-0010-8000-00AA00389B71"),
             Rate = Id("20332624-fb0d-4d9e-bd0d-cbf6786c102e"), Lace = Id("e2724bb8-e676-4806-b4b2-a8d6efb44ccd"), Size = Id("1652c33d-d6b2-4012-b834-72030849a37d"), Fps = Id("c459a2e8-3d2c-4e44-b132-fee5156c7bb0"), Par = Id("c6376a1e-8d0a-4027-be45-6d9a0ad39bb6"), Stride = Id("644b4e48-1e02-4516-b0eb-c01ca9d49ac6"), Hard = Id("a634a91c-822b-41b9-a494-4de4643612b0");
+        static readonly Guid Audio = Id("73647561-0000-0010-8000-00AA00389B71"), Aac = Id("00001610-0000-0010-8000-00AA00389B71"), Pcm = Id("00000001-0000-0010-8000-00AA00389B71"), Bits = Id("f2deb57f-40fa-4764-aa33-ed4f2d1ff669"), Hz = Id("5faeeae7-0290-4c31-9e8a-c534f68d9dba"), Chans = Id("37e48bf5-645e-4c5b-89de-ada9e29b696a"), PerSec = Id("1aab75c8-cfef-451c-ab95-ac034b8e1731"), Block = Id("322de230-9eeb-43bd-ab7a-ff412251541d");
         static void Set(IntPtr o, Guid k, uint v) => Ok(V<G32>(o, 21)(o, ref k, v));
         static void Set(IntPtr o, Guid k, uint a, uint b) => Ok(V<G64>(o, 22)(o, ref k, ((ulong)a << 32) | b));
         static void Set(IntPtr o, Guid k, Guid v) => Ok(V<GG>(o, 24)(o, ref k, ref v));
 
-        IntPtr writer; uint stream; readonly int bytes;
+        IntPtr writer; uint stream, voice; readonly int bytes; public bool HasSound { get; private set; }
 
-        public Film2(string file, int w, int h, int fps) {
+        /// hz: the sound's rate, or 0 for a film without sound.
+        public Film2(string file, int w, int h, int fps, int hz) {
             MFStartup(0x20070, 1); bytes = w * h * 4;
-            try { Open(file, w, h, fps, true); } catch (Exception) { Dispose(); Open(file, w, h, fps, false); } // the graphics card first, then without it
+            // The graphics card first, then without it, then without sound: some film is better than none.
+            foreach (var way in new[] { new { hard = true, hz }, new { hard = false, hz }, new { hard = false, hz = 0 } }) {
+                try { Open(file, w, h, fps, way.hard, way.hz); HasSound = way.hz > 0; return; } catch (Exception e) { Dispose(); if (!way.hard && way.hz == 0) throw; Config.Log(e); }
+            }
         }
 
-        void Open(string file, int w, int h, int fps, bool hard) {
+        void Open(string file, int w, int h, int fps, bool hard, int hz) {
             MFCreateAttributes(out IntPtr at, 1); if (hard) Set(at, Hard, 1);
             try { MFCreateSinkWriterFromURL(file, IntPtr.Zero, at, out writer); } finally { Marshal.Release(at); }
             IntPtr Type(Guid sub) { MFCreateMediaType(out IntPtr t); Set(t, Major, Video); Set(t, Sub, sub); Set(t, Lace, 2); Set(t, Size, (uint)w, (uint)h); Set(t, Fps, (uint)fps, 1); Set(t, Par, 1, 1); return t; }
@@ -163,15 +168,26 @@ namespace OneTap {
             try { Ok(V<Stream>(writer, 3)(writer, o, out stream)); } finally { Marshal.Release(o); }
             var i = Type(Rgb); Set(i, Stride, (uint)(w * 4));
             try { Ok(V<Input>(writer, 4)(writer, stream, i, IntPtr.Zero)); } finally { Marshal.Release(i); }
+            if (hz > 0) {
+                IntPtr Tone(Guid sub, uint persec) { MFCreateMediaType(out IntPtr t); Set(t, Major, Audio); Set(t, Sub, sub); Set(t, Bits, 16); Set(t, Hz, (uint)hz); Set(t, Chans, 2); Set(t, PerSec, persec); return t; }
+                var a = Tone(Aac, 20000); try { Ok(V<Stream>(writer, 3)(writer, a, out voice)); } finally { Marshal.Release(a); }
+                var p = Tone(Pcm, (uint)hz * 4); Set(p, Block, 4); try { Ok(V<Input>(writer, 4)(writer, voice, p, IntPtr.Zero)); } finally { Marshal.Release(p); }
+            }
             Ok(V<F0>(writer, 5)(writer));
         }
 
-        public void Add(IntPtr pixels, long at, long length) {
-            MFCreateMemoryBuffer((uint)bytes, out IntPtr b); IntPtr s = IntPtr.Zero;
+        public void Add(IntPtr pixels, long at, long length) => Put(stream, pixels, bytes, at, length);
+        public void AddSound(short[] s, int frames, long first, int hz) {
+            var h = GCHandle.Alloc(s, GCHandleType.Pinned);
+            try { long a = first * 10000000 / hz, b = (first + frames) * 10000000 / hz; Put(voice, h.AddrOfPinnedObject(), frames * 4, a, b - a); } finally { h.Free(); }
+        }
+
+        void Put(uint where, IntPtr data, int size, long at, long length) {
+            MFCreateMemoryBuffer((uint)size, out IntPtr b); IntPtr s = IntPtr.Zero;
             try {
-                Ok(V<Lock>(b, 3)(b, out IntPtr p, IntPtr.Zero, IntPtr.Zero)); Copy(p, pixels, (UIntPtr)(uint)bytes); Ok(V<F0>(b, 4)(b)); Ok(V<F1>(b, 6)(b, bytes));
+                Ok(V<Lock>(b, 3)(b, out IntPtr p, IntPtr.Zero, IntPtr.Zero)); Copy(p, data, (UIntPtr)(uint)size); Ok(V<F0>(b, 4)(b)); Ok(V<F1>(b, 6)(b, size));
                 MFCreateSample(out s); Ok(V<FP>(s, 42)(s, b)); Ok(V<FL>(s, 36)(s, at)); Ok(V<FL>(s, 38)(s, length));
-                Ok(V<Write>(writer, 6)(writer, stream, s));
+                Ok(V<Write>(writer, 6)(writer, where, s));
             } finally { if (s != IntPtr.Zero) Marshal.Release(s); Marshal.Release(b); }
         }
         public void Finish() => Ok(V<F0>(writer, 11)(writer));
