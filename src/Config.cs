@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Microsoft.Win32;
 
 namespace OneTap {
@@ -19,6 +20,7 @@ namespace OneTap {
                     case "onenote": return "OneNote";
                     case "spotify": return "Spotify";
                     case "web": return Host(Arg);
+                    case "start": return Arg.Split('|').Last();
                     default: return Path.GetFileNameWithoutExtension(Arg);
                 }
             }
@@ -53,9 +55,11 @@ namespace OneTap {
         public bool ToldAboutTray, Reuse = true, Music = true, MusicSmall;
         public string MusicAt = "";
         public string LastVersion = "";
+        /// The row of apps under the monitor.
+        public List<Slot> Apps = new List<Slot> { new Slot { Kind = "claudeapp" }, new Slot { Kind = "claude" }, new Slot { Kind = "chrome" }, new Slot { Kind = "spotify" }, new Slot { Kind = "notepad" } };
 
         public static Config Load() {
-            var c = new Config(); var u = c.Now; bool named = false;
+            var c = new Config(); var u = c.Now; bool named = false, own = false;
             try {
                 foreach (var line in File.ReadAllLines(File_)) {
                     int i = line.IndexOf('='); if (i < 0) continue;
@@ -75,12 +79,15 @@ namespace OneTap {
                     else if (k == "musicat") c.MusicAt = v;
                     else if (k == "reuse") c.Reuse = v == "1";
                     else if (k == "tray") c.ToldAboutTray = v == "1";
+                    else if (k == "apps") { own = true; c.Apps.Clear(); }
+                    else if (k == "app") { var p = v.Split(new[] { '\t' }, 2); if (p.Length == 2 && p[0] != "") c.Apps.Add(new Slot { Kind = p[0], Arg = p[1] }); }
                     else if (k.StartsWith("slot")) {
                         var p = v.Split(new[] { '\t' }, 3); int n = k[4] - '0';
                         if (p.Length == 3 && n >= 0 && n < 4) { long.TryParse(p[1], out long w); u.Slots[n] = new Slot { Kind = p[0], LastWindow = w, Arg = p[2] }; }
                     }
                 }
             } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (!own) foreach (var s in c.Setups.SelectMany(x => x.Slots).Where(x => x.Kind == "web" || x.Kind == "app" && !new[] { "chrome", "google chrome", "spotify", "notepad", "claude" }.Contains(Path.GetFileNameWithoutExtension(x.Arg).ToLowerInvariant()))) if (!c.Apps.Any(a => a.Kind == s.Kind && a.Arg == s.Arg)) c.Apps.Add(new Slot { Kind = s.Kind, Arg = s.Arg }); // what you already use starts in the row
             if (c.At < 0 || c.At >= c.Setups.Count) c.At = 0;
             return c;
         }
@@ -89,6 +96,7 @@ namespace OneTap {
             try {
                 Directory.CreateDirectory(Dir);
                 var l = new List<string> { "tray=" + (ToldAboutTray ? "1" : "0"), "reuse=" + (Reuse ? "1" : "0"), "version=" + LastVersion, "at=" + At, "music=" + (Music ? "1" : "0"), "musicsmall=" + (MusicSmall ? "1" : "0"), "musicat=" + MusicAt };
+                l.Add("apps=" + Apps.Count); foreach (var a in Apps) l.Add("app=" + a.Kind + "\t" + a.Arg);
                 foreach (var u in Setups) {
                     l.Add("setup=" + u.Name); l.Add("screen=" + u.Screen); l.Add("count=" + u.Count);
                     l.Add(FormattableString.Invariant($"split={u.X:0.###}|{u.L:0.###}|{u.R:0.###}"));

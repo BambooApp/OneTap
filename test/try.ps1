@@ -46,12 +46,19 @@ Get-Process OneTap | Stop-Process; $ProgressPreference='SilentlyContinue'
 
 try { Invoke-WebRequest 'https://claude.ai/api/desktop/win32/x64/msix/latest/redirect' -OutFile claude.msix -UseBasicParsing; "msix $((Get-Item claude.msix).Length)"; Add-AppxPackage claude.msix; "claude package $((Get-AppxPackage *Claude*).PackageFullName)" } catch { "claude: $_" }
 Start-Sleep 5; Get-Process claude -ErrorAction SilentlyContinue | Stop-Process -Force; "claude exe $(Test-Path $env:LOCALAPPDATA\AnthropicClaude\claude.exe)"; Get-StartApps | Where-Object { $_.Name -match 'Claude|Spotify|Chrome|Notepad' } | % { "$($_.Name) = $($_.AppID)" }
-Set-Content "$dir\todo.txt" 'hi'
-$set = @('tray=1','reuse=1','music=0','at=0','setup=Work','count=4','split=0.5|0.5|0.5',"slot0=claudeapp`t0`t","slot1=app`t0`t$chrome","slot2=file`t0`t$dir\todo.txt","slot3=app`t0`t$env:WINDIR\System32\mspaint.exe")
-if (!(Test-Path "$env:WINDIR\System32\mspaint.exe")) { $set[-1] = "slot3=app`t0`t$env:WINDIR\regedit.exe" }
-$set | Set-Content $dir\settings.txt; Start-Process $exe; Start-Sleep 7; Get-Content $dir\last-run.txt
-$w=$A::RootElement.FindFirst($T::Children,(New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Sunday'))); $r=$w.Current.BoundingRectangle
-$n=0; foreach ($p in @(@(.36,.28),@(.64,.28),@(.64,.5),@(.36,.5))) { $n++; Mouse ($r.X+$r.Width*$p[0]) ($r.Y+$r.Height*$p[1]); Down; Up; Mouse 1015 700; Start-Sleep 1; Shot "K$n"; Key 0x1B; Start-Sleep 1 }
-Mouse ($r.X+$r.Width*.36) ($r.Y+$r.Height*.28); Down; Up; Start-Sleep 1; Tap 'Sunday' 'Spotify'; Start-Sleep 1; Get-Content $dir\settings.txt | Select-String 'slot0' 
+
+$set = @('tray=1','reuse=1','music=0','at=0','setup=Work','count=3','split=0.5|0.5|0.5',"slot0=claudeapp`t0`t","slot1=notepad`t0`t","slot2=web`t0`thttps://github.com/")
+$set | Set-Content $dir\settings.txt; Start-Process $exe; Start-Sleep 9; Shot 'S1'
+function C { Get-Content $dir\settings.txt | Select-String '^(app|slot[012])=' | % { "  $_" } }; 'start'; C
+function Mid($n) { $q = Box 'Sunday' $n; if ($q) { ,@(($q.X+$q.Width/2),($q.Y+$q.Height/2)) } }
+$c = Mid 'Chrome. Drag onto your screen'; $n = Mid 'Notepad. Change'
+Mouse $c[0] $c[1]; Down; 1..10 | % { Mouse ($c[0]+($n[0]-$c[0])*$_/10) ($c[1]+($n[1]-$c[1])*$_/10) }; Start-Sleep 1; Shot 'S2'; Up; Start-Sleep 1; 'chrome dropped top right'; C; Shot 'S3'
+$p = Mid 'Notepad. Drag onto your screen'; $q = Mid 'Claude app. Drag onto your screen'; Mouse $p[0] $p[1]; Down; 1..10 | % { Mouse ($p[0]+($q[0]-15-$p[0])*$_/10) ($p[1]) }; Start-Sleep 1; Shot 'S4'; Up; Start-Sleep 1; 'notepad dragged to the front'; C
+Tap 'Sunday' 'Notepad. Drag onto your screen'; Tap 'Sunday' 'Claude app. Change'; Start-Sleep 1; 'notepad clicked, then the left spot'; C
+Tap 'Sunday' 'Add an app'; Start-Sleep 14; Shot 'S5'; [Windows.Forms.SendKeys]::SendWait('paint'); Start-Sleep 1; Shot 'S6'; Tap 'Sunday' 'Paint'; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('^ayoutube.com'); Start-Sleep 1; Tap 'Sunday' 'Add youtube.com'; Start-Sleep 5; Key 0x1B; Start-Sleep 1; Shot 'S7'; 'paint and youtube added'; C
+$c = Mid 'Paint. Drag onto your screen'; $n = Mid 'Chrome. Change'; if ($c -and $n) { Mouse $c[0] $c[1]; Down; 1..10 | % { Mouse ($c[0]+($n[0]-$c[0])*$_/10) ($c[1]+($n[1]-$c[1])*$_/10) }; Up; Start-Sleep 1 }
+$c = Mid 'Spotify. Drag onto your screen'; Mouse $c[0] $c[1]; Start-Sleep 1; Shot 'S8'; Mouse ($c[0]+15) ($c[1]-15); Down; Up; Start-Sleep 1; 'paint top right, spotify removed'; C
+Tap 'Sunday' 'Paint. Change'; Start-Sleep 1; Shot 'S9'; Key 0x1B; Start-Sleep 1; Tap 'Sunday' 'Set up my screen'; Start-Sleep 16; State 'set up'; Shot 'S10'
+Get-Process OneTap | Stop-Process -Force; Start-Process $exe; Start-Sleep 6; 'after restart'; C
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; "running $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null

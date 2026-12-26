@@ -175,6 +175,10 @@ namespace OneTap {
                     if (HasProtocol("spotify")) return new Plan { Proc = "spotify", File = "spotify:", Shell = true, OnlyOne = true, Reuse = any };
                     return Browser("https://open.spotify.com", h => h.ToInt64() == s.LastWindow); // not installed: web player
                 }
+                case "start": { // an app from the Start list: its id, its program, its name
+                    var p = s.Arg.Split('|'); string proc = p.Length > 1 && p[1] != "" ? p[1] : null;
+                    return new Plan { Proc = proc ?? "?", File = "shell:AppsFolder\\" + p[0], Shell = true, Reuse = proc == null ? (Func<IntPtr, bool>)null : any, AnyNew = true };
+                }
                 case "file": {
                     if (!File.Exists(s.Arg)) throw new FileNotFoundException("The file has moved or was deleted", s.Arg);
                     string opener = Native.OpenerOf(s.Arg);

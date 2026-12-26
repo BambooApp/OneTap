@@ -50,7 +50,7 @@ namespace OneTap {
         }
     }
 
-    class UI : IDisposable {
+    partial class UI : IDisposable {
         readonly Application app; readonly Window w; readonly WF.NotifyIcon tray;
         Config cfg = Config.Load();
         readonly Button[] tiles; bool busy; int picking; readonly IntPtr hwnd;
@@ -98,7 +98,7 @@ namespace OneTap {
             F<Button>("NameClose").Click += (_, __) => CloseNamer(); F<Rectangle>("Shade2").MouseLeftButtonDown += (_, __) => CloseNamer();
             F<Button>("NameOk").Click += (_, __) => NameDone(F<TextBox>("NameBox").Text); F<TextBox>("NameBox").KeyDown += (_, e) => { if (e.Key == Key.Enter) NameDone(F<TextBox>("NameBox").Text); };
             F<Button>("NameDel").Click += (_, __) => DeleteSetup();
-            for (int i = 0; i < 4; i++) { int n = i; tiles[i].Click += (_, __) => { if (!busy) Pick(n); }; tiles[i].RenderTransform = new TranslateTransform(); }
+            for (int i = 0; i < 4; i++) { int n = i; tiles[i].Click += (_, __) => { if (!busy && !Answer(n)) Pick(n); }; tiles[i].RenderTransform = new TranslateTransform(); }
 
             var auto = F<CheckBox>("Auto"); auto.IsChecked = Config.StartsWithWindows;
             auto.Click += (_, __) => Try(() => Config.StartsWithWindows = auto.IsChecked == true);
@@ -106,7 +106,7 @@ namespace OneTap {
             keep.Click += (_, __) => { cfg.Reuse = keep.IsChecked == true; cfg.Save(); Say(cfg.Reuse ? "I'll use tabs, notes and apps you already have open." : "I'll open new windows every time."); };
             Native.RegisterHotKey(hwnd, 2, 0x4000, 0x21); // also covers programs running as administrator
             PageUpKey.Start(() => app.Dispatcher.BeginInvoke((Action)TakeShot), () => app.Dispatcher.BeginInvoke((Action)Shot.Cancel));
-            Icons.Load(cfg.Setups.SelectMany(u => u.Slots).ToArray()); clips = new Clips(w, hwnd); todo = new Todo(clips); music = new Music(cfg, () => F<CheckBox>("MusicOn").IsChecked = cfg.Music);
+            HookShelf(); clips = new Clips(w, hwnd); todo = new Todo(clips); music = new Music(cfg, () => F<CheckBox>("MusicOn").IsChecked = cfg.Music);
             var mus = F<CheckBox>("MusicOn"); mus.IsChecked = cfg.Music; if (cfg.Music) music.Start();
             mus.Click += (_, __) => { cfg.Music = mus.IsChecked == true; cfg.Save(); if (cfg.Music) { music.Start(); Say("Play a song and the bar shows up. Drag it anywhere."); } else { music.Stop(); Say("Music bar is off."); } };
             F<Button>("QShot").Click += async (_, __) => { w.Hide(); await Task.Delay(250); TakeShot(); };
@@ -118,7 +118,7 @@ namespace OneTap {
             F<Rectangle>("Shade").MouseLeftButtonDown += (_, __) => ClosePicker();
             w.PreviewKeyDown += (_, e) => {
                 int num = e.Key >= Key.D1 && e.Key <= Key.D6 ? e.Key - Key.D1 : e.Key >= Key.NumPad1 && e.Key <= Key.NumPad6 ? e.Key - Key.NumPad1 : -1;
-                if (num >= 0 && num < cfg.Setups.Count && Keyboard.Modifiers == ModifierKeys.None && !F<Grid>("Picker").IsVisible && !F<Grid>("Namer").IsVisible) { RunSetup(num); e.Handled = true; return; } if (e.Key == Key.Escape && F<Grid>("Picker").IsVisible) { ClosePicker(); e.Handled = true; } else if (e.Key == Key.Escape && F<Grid>("Namer").IsVisible) { CloseNamer(); e.Handled = true; } };
+                if (num >= 0 && num < cfg.Setups.Count && Keyboard.Modifiers == ModifierKeys.None && !F<Grid>("Picker").IsVisible && !F<Grid>("Namer").IsVisible && !EveryOpen) { RunSetup(num); e.Handled = true; return; } if (e.Key == Key.Escape && EveryOpen) { CloseEvery(); e.Handled = true; } else if (e.Key == Key.Escape && held != null) { Unhold(); Say(Tip()); e.Handled = true; } else if (e.Key == Key.Escape && F<Grid>("Picker").IsVisible) { ClosePicker(); e.Handled = true; } else if (e.Key == Key.Escape && F<Grid>("Namer").IsVisible) { CloseNamer(); e.Handled = true; } };
             F<Button>("UseFile").Click += (_, __) => PickFile();
             for (int i = 0; i < 4; i++) {
                 int n = i; tiles[i].AllowDrop = true;
@@ -164,7 +164,7 @@ namespace OneTap {
                 while (DateTime.UtcNow - lastCheck < TimeSpan.FromMinutes(5) && !(look && DateTime.UtcNow - lastCheck > TimeSpan.FromSeconds(20))) await Task.Delay(500);
             }
             // Switch straight away, unless something is in the middle of happening. A picker left open behind other apps is not.
-            while (busy || dragging || Shot.Active || Recorder.Active || Draw.Active || Ask.Active || clips.Open || todo.Busy || Native.ProcOf(Paste.Front()).StartsWith("onetap") && (F<Grid>("Picker").IsVisible || F<Grid>("Namer").IsVisible)) await Task.Delay(300);
+            while (busy || dragging || Shot.Active || Recorder.Active || Draw.Active || Ask.Active || clips.Open || todo.Busy || Native.ProcOf(Paste.Front()).StartsWith("onetap") && (F<Grid>("Picker").IsVisible || F<Grid>("Namer").IsVisible || EveryOpen || carried != null)) await Task.Delay(300);
             if (w.IsVisible && w.WindowState == WindowState.Normal) {
                 Say("Updating to version " + Updater.Nice(ready) + "\u2026"); await Task.Delay(700);
                 Native.GetWindowRect(hwnd, out var r); Again = "--updated --at=" + r.L + "," + r.T;
@@ -231,7 +231,7 @@ namespace OneTap {
         static string Art0(string kind) => kind == "notepad" || kind == "onenote" ? "note" : kind == "spotify" ? "music" : kind.StartsWith("claude") ? "chat" : "win";
         static string Tint(string look) => look == "note" ? "#FFF1C9" : look == "music" ? "#86E3AE" : look == "chat" ? "#FFB595" : "#BFD6FF";
 
-        string Tip() => Enumerable.Range(0, cfg.Count).Any(i => !cfg.Active(i)) ? "Tap the empty tile to choose what goes there." : "Tap a tile to change what opens there, or drop a file on it.";
+        string Tip() => Enumerable.Range(0, cfg.Count).Any(i => !cfg.Active(i)) ? "Drag an app onto the empty spot." : "Drag an app onto your screen to change what opens.";
 
         // ---- how many apps ----
         /// column, row, columns wide, rows tall
@@ -375,10 +375,9 @@ namespace OneTap {
             Grip(2, n >= 3, gx + (sw - gx) / 2, cfg.Now.R * sh, 52, 22, new Thickness(6, 6.5, 6, 6.5));
         }
 
-        /// Laptops with little height get the same window, just smaller.
-        void FitSmallScreens() {
-            double k = Math.Min(1, SystemParameters.WorkArea.Height / (w.Height - 30));
-            if (k < 1) { F<Grid>("Root").LayoutTransform = new ScaleTransform(k, k); w.Width *= k; w.Height *= k; }
+        /// Laptops with little height get the same window, just smaller. More rows of apps make it taller.
+        void FitSmallScreens(int rows = 1) {
+            double tall = 962 + (rows - 1) * Cell, k = Math.Min(1, SystemParameters.WorkArea.Height / (tall - 30)); fit = k; F<Grid>("Root").LayoutTransform = k < 1 ? new ScaleTransform(k, k) : null; w.Width = 776 * k; w.Height = tall * k;
         }
 
         void Paint(int i) {
@@ -392,9 +391,9 @@ namespace OneTap {
             }
             var g = new Grid { Margin = new Thickness(14, 12, 14, 12) };
             var label = new TextBlock { Text = s.Label, FontSize = tall ? 24 : 19, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Top };
-            g.Children.Add(label);
+            var head = new DockPanel { VerticalAlignment = VerticalAlignment.Top }; double z = tall ? 34 : 27; var mark = Logo(s, z); mark.Margin = new Thickness(0, 0, 11, 0); mark.VerticalAlignment = VerticalAlignment.Center; label.VerticalAlignment = VerticalAlignment.Center; head.Children.Add(mark); head.Children.Add(label); g.Children.Add(head);
             var art = Art(look); art.VerticalAlignment = VerticalAlignment.Bottom; art.HorizontalAlignment = HorizontalAlignment.Left;
-            g.Children.Add(new Viewbox { Child = art, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, MaxHeight = tall ? (look == "chat" ? 150 : 90) : 62, Margin = new Thickness(0, 34, 0, 0) });
+            g.Children.Add(new Viewbox { Child = art, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, MaxHeight = tall ? (look == "chat" ? 150 : 90) : 62, Margin = new Thickness(0, 42, 0, 0) });
             tiles[i].Background = B(Tint(look)); tiles[i].Content = g;
             System.Windows.Automation.AutomationProperties.SetName(tiles[i], s.Label + ". Change");
         }
@@ -428,7 +427,7 @@ namespace OneTap {
             if (busy) return;
             var on = Enumerable.Range(0, 4).Where(cfg.Active).ToList();
             if (on.Count == 0) { Say("Tap the tile first and choose what goes there.", true); if (quiet) { w.Show(); w.Activate(); } return; }
-            busy = true; w.Topmost = false; ClosePicker(); CloseNamer(); Lock(true);
+            busy = true; w.Topmost = false; ClosePicker(); CloseNamer(); CloseEvery(); Unhold(); Lock(true);
             var go = F<Button>("Go"); go.Content = "Setting up\u2026";
             var names = on.Select(i => cfg.Slots[i].Label).ToList();
             Say("Opening " + (names.Count == 1 ? names[0] : string.Join(", ", names.Take(names.Count - 1)) + " and " + names.Last()) + ".");
@@ -492,17 +491,14 @@ namespace OneTap {
             int c = cfg.Count;
             F<TextBlock>("PickTitle").Text = "What goes " + (c == 1 ? "on the screen" : i == 0 ? (c == 4 ? "top left" : "on the left") : i == 1 ? (c == 2 ? "on the right" : "top right") : i == 2 ? "bottom right" : "bottom left") + "?";
             var g = F<UniformGrid>("Choices"); g.Children.Clear();
-            var now = cfg.Slots[i]; string is_ = Same(now); Button chosen = null;
-            void Add(string kind, string text) {
-                var pic = new Grid { Width = 58, Height = 58, HorizontalAlignment = HorizontalAlignment.Center }; string own = kind == "app" && is_ == "app" ? now.Arg : kind == "claude" ? "claudeapp" : kind; var logo = Icons.Of(own);
-                if (logo != null) { var im = new Image { Source = logo, Stretch = Stretch.Uniform }; RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality); pic.Children.Add(im); }
-                else pic.Children.Add(new Border { CornerRadius = new CornerRadius(17), Background = kind == "app" ? B("#34343A") : B(Tint(Art0(kind))), Child = new System.Windows.Shapes.Path { Data = Geometry.Parse(kind == "app" ? "M8,0 V16 M0,8 H16" : "M1,3 H17 V15 H1 Z M1,7 H17"), Stroke = kind == "app" ? Brushes.White : B("#0E1445"), StrokeThickness = 2.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
-                // Claude twice: the one in the browser carries the browser's own logo on its corner.
-                if (kind == "claude" && Icons.Of("browser") is ImageSource br) { var im = new Image { Source = br, Width = 20, Height = 20 }; RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality); pic.Children.Add(new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(14), Background = Brushes.White, Child = im, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -8, -6) }); }
-                var b = new Button { Style = (Style)w.FindResource("App"), Padding = new Thickness(6, 20, 6, 15), Content = new StackPanel { Children = { pic, new TextBlock { Text = kind == "app" && is_ == "app" ? now.Label : text, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(2, 12, 2, 0) } } } };
-                System.Windows.Automation.AutomationProperties.SetName(b, text); if (is_ == kind) { b.Tag = "on"; chosen = b; } b.Click += (_, __) => { if (kind == "app") PickApp(); else Use(kind, ""); }; g.Children.Add(b);
+            var now = cfg.Slots[i]; Button chosen = null;
+            void Add(FrameworkElement pic, string text, bool on, Action go) {
+                var b = new Button { Style = (Style)w.FindResource("App"), Padding = new Thickness(6, 20, 6, 15), Content = new StackPanel { Children = { pic, new TextBlock { Text = text, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(2, 12, 2, 0) } } } };
+                System.Windows.Automation.AutomationProperties.SetName(b, text); if (on) { b.Tag = "on"; chosen = b; } b.Click += (_, __) => go(); g.Children.Add(b);
             }
-            Add("claudeapp", "Claude app"); Add("claude", "Claude in browser"); Add("chrome", "Chrome"); Add("spotify", "Spotify"); Add("notepad", "Notepad"); Add("app", "Another app");
+            foreach (var s in cfg.Apps) Add(Logo(s, 58), s.Kind == "claude" ? "Claude in browser" : s.Label, Alike(s, now), () => { int n = picking; ClosePicker(); PlaceApp(s, n); });
+            if ((now.Kind == "app" || now.Kind == "start") && chosen == null) Add(Logo(now, 58), now.Label, true, ClosePicker);
+            Add(new Border { Width = 58, Height = 58, CornerRadius = new CornerRadius(17), Background = B("#34343A"), HorizontalAlignment = HorizontalAlignment.Center, Child = new System.Windows.Shapes.Path { Data = Geometry.Parse("M8,0 V16 M0,8 H16"), Stroke = Brushes.White, StrokeThickness = 2.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } }, "Another app", false, () => OpenEvery(picking));
             bool file = now.Kind == "file", web = now.Kind == "web"; if (file) chosen = F<Button>("UseFile"); F<Button>("UseFile").Tag = file ? "on" : null; F<TextBlock>("FileNow").Text = file ? System.IO.Path.GetFileName(now.Arg) : "A note, Word, PDF, anything";
             F<Border>("UrlBox").BorderBrush = web ? B("#1ED760") : Brushes.Transparent; F<TextBox>("Url").Text = web ? now.Arg : "";
             var p = F<Grid>("Picker"); p.Visibility = Visibility.Visible;
@@ -520,7 +516,7 @@ namespace OneTap {
         }
 
         void ClosePicker() { var p = F<Grid>("Picker"); if (!p.IsVisible) { p.Visibility = Visibility.Collapsed; return; } p.Visibility = Visibility.Collapsed; tiles[picking].Focus(); }
-        void Use(string kind, string arg) { if (kind == "app") Icons.Load(new Slot { Kind = kind, Arg = arg }); cfg.Slots[picking] = new Slot { Kind = kind, Arg = arg }; cfg.Save(); Paint(picking); ClosePicker(); Say(cfg.Slots[picking].Label + " will open there next time."); }
+        void Use(string kind, string arg) { if (kind == "app" || kind == "file" || kind == "web") Icons.Load(new Slot { Kind = kind, Arg = arg }).ContinueWith(_ => app.Dispatcher.BeginInvoke((Action)Redraw)); cfg.Slots[picking] = new Slot { Kind = kind, Arg = arg }; cfg.Save(); Paint(picking); ClosePicker(); Say(cfg.Slots[picking].Label + " will open there next time."); }
 
         void PickApp() {
             var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose any app or file", Filter = "All files|*.*", DereferenceLinks = false, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms) };
