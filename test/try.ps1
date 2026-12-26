@@ -51,6 +51,12 @@ Tap 'My list' 'Yes, same'; Start-Sleep 1; Mouse 900 20; Start-Sleep 1; Shot 'T6'
 Tap 'My list' 'Clear done'; Start-Sleep 1; '-- after clear done'; L; Combo 0x4E; Start-Sleep 1; Remove-Item $dir\my-list.txt; Get-Process OneTap | Stop-Process; Start-Sleep 1; Start-Process $exe '--tray'; Start-Sleep 6
 Set-Clipboard "- $ok Cloud browser opens instantly`r`n- $ok My slow fixes: one last timing check left`r`n- $ok Pinning messages: done`r`n`r`nStill open`r`n- $bad New voice bug: nothing new, iPhone tests are blocked until the GitHub budget resets, which should be Fri Jan 1"; Start-Sleep 2; Shot 'T7'; Tap 'Sunday says' 'Add to my list'; Start-Sleep 2; Mouse 900 20; Start-Sleep 1; Shot 'T8'; '-- his own checklist'; L
 Set-Clipboard "$ok Order confirmed"; Start-Sleep 2; Shot 'T9'
-Combo 0x4E; Start-Sleep 1; Start-Process $exe; Start-Sleep 3; Shot 'D1'
+function There { [bool]$A::RootElement.FindFirst($T::Children, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'My list'))) }
+function Out { Mouse 900 500; Down; Up; Start-Sleep 1 }
+"open $(There)"; Out; "after a click outside $(There)"
+Combo 0x4E; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('half a thought'); Start-Sleep 1; Out; "closed $(-not (There))"; Combo 0x4E; Start-Sleep 1; Shot 'U1'
+$w=$A::RootElement.FindFirst($T::Children, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'My list'))); $r=$w.FindFirst($T::Descendants,(New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Cloud browser opens instantly'))).Current.BoundingRectangle; Mouse ($r.X+20) ($r.Y+8); Down; Up; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait(' now'); Start-Sleep 1; Out; "closed $(-not (There))"; '-- changed, then clicked outside'; L
+Combo 0x4E; Start-Sleep 1; "open $(There)"; Combo 0x4E; Start-Sleep 1; "key closes it $(-not (There))"
+Start-Process $exe; Start-Sleep 3; Shot 'D1'
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; "running $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null

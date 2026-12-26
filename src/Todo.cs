@@ -25,7 +25,7 @@ namespace OneTap {
         static readonly string Path_ = System.IO.Path.Combine(Config.Dir, "my-list.txt");
 
         readonly List<Item> all = new List<Item>(); readonly List<Doubt> doubts = new List<Doubt>(); readonly Clips clips;
-        Window w; bool sending; Item editing;
+        Window w; bool sending; Item editing; Action keep; string draft = "";
         T F<T>(string n) where T : class => (T)w.FindName(n);
         public Todo(Clips c) { clips = c; Load(); c.Words = Heard; }
         /// Half-typed words or a send under way: not the moment to restart for an update.
@@ -102,10 +102,12 @@ namespace OneTap {
             q.PreviewKeyDown += (_, e) => { if (e.Key != Key.Enter) return; e.Handled = true; if (q.Text.Trim() == "") return; Take(q.Text); q.Clear(); Fill(true); };
             DataObject.AddPastingHandler(q, (_, e) => { if (e.DataObject.GetData(DataFormats.UnicodeText) is string t && t.Trim().Contains("\n")) { e.CancelCommand(); w.Dispatcher.BeginInvoke((Action)(() => { Take(t); Fill(true); })); } });
             w.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && !sending) { e.Handled = true; if (editing != null) { editing = null; Fill(); q.Focus(); } else win.Close(); } };
-            w.Closed += (_, __) => { w = null; editing = null; };
+            bool gone = false; w.Closing += (_, __) => { gone = true; draft = q.Text; }; w.Closed += (_, __) => { w = null; editing = null; keep = null; };
+            // A click anywhere else puts it away. What you were changing is kept, and so is what you half typed.
+            w.Deactivated += (_, __) => { if (sending || gone) return; keep?.Invoke(); win.Close(); };
             F<Button>("Close").Click += (_, __) => win.Close(); F<Grid>("Head").MouseLeftButtonDown += (_, __) => { try { win.DragMove(); } catch (InvalidOperationException) { } };
             F<Button>("Clear").Click += (_, __) => { all.RemoveAll(i => i.How == 1); Save(); Fill(); }; F<Button>("Send").Click += (_, __) => Send();
-            Fill(); Paste.Center(w, .22); Paste.Raise(w); q.Focus();
+            Fill(); Paste.Center(w, .22); Paste.Raise(w); q.Text = draft; q.CaretIndex = draft.Length; q.Focus();
             if (SystemParameters.ClientAreaAnimation) w.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)));
         }
 
@@ -134,8 +136,8 @@ namespace OneTap {
             FrameworkElement words;
             if (editing == i) {
                 var t = new TextBox { Text = i.Text, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = Brushes.White, CaretBrush = Brushes.White, Margin = new Thickness(-2, 0, 0, 0), Padding = new Thickness(0) };
-                void Keep() { if (editing != i) return; editing = null; string s = Clean(t.Text); if (s == "") all.Remove(i); else if (s != i.Text) { i.Text = s; i.Sent = false; } Save(); Fill(); }
-                t.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Keep(); F<TextBox>("New").Focus(); } }; t.LostKeyboardFocus += (_, __) => t.Dispatcher.BeginInvoke((Action)Keep); t.Loaded += (_, __) => { t.Focus(); t.CaretIndex = t.Text.Length; }; words = t;
+                void Keep() { if (editing != i) return; editing = null; keep = null; string s = Clean(t.Text); if (s == "") all.Remove(i); else if (s != i.Text) { i.Text = s; i.Sent = false; } Save(); Fill(); }
+                keep = Keep; t.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Keep(); F<TextBox>("New").Focus(); } }; t.LostKeyboardFocus += (_, __) => t.Dispatcher.BeginInvoke((Action)Keep); t.Loaded += (_, __) => { t.Focus(); t.CaretIndex = t.Text.Length; }; words = t;
             } else {
                 words = new TextBlock { Text = i.Text, TextWrapping = TextWrapping.Wrap, Foreground = i.How == 1 ? B("#A7A7AD") : Brushes.White, Cursor = Cursors.IBeam, Background = Brushes.Transparent, ToolTip = "Click to change it" };
                 words.MouseLeftButtonUp += (_, e) => { e.Handled = true; editing = i; Fill(); };
