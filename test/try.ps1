@@ -27,7 +27,7 @@ $exe = "$PWD\bin\Release\net48\OneTap.exe"; $chrome = "$env:ProgramFiles\Google\
 "screen: $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds) os: $([Environment]::OSVersion.Version)"
 
 # A browser with Bamboo hidden behind other tabs, and a note that is already open
-Start-Process $chrome '--no-first-run --no-default-browser-check --disable-search-engine-choice-screen --new-window https://appbamboo.co https://example.com https://www.wikipedia.org'
+Start-Process $chrome '--no-first-run --no-default-browser-check --disable-search-engine-choice-screen --new-window https://example.com https://en.wikipedia.org/wiki/Bamboo https://appbamboo.co'
 Set-Content "$HOME\Desktop\My notes.txt" 'hello'; Start-Process notepad "`"$HOME\Desktop\My notes.txt`""
 Start-Sleep 12
 @('tray=1','reuse=1',"slot0=web`t0`thttps://appbamboo.co/","slot1=notepad`t0`t","slot2=web`t0`thttps://www.wikipedia.org/") | Set-Content $dir\settings.txt
