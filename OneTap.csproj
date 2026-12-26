@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net48</TargetFramework><LangVersion>latest</LangVersion>
-    <AssemblyName>OneTap</AssemblyName><RootNamespace>OneTap</RootNamespace><Version Condition="'$(Version)'==''">2.7.0</Version>
+    <AssemblyName>OneTap</AssemblyName><RootNamespace>OneTap</RootNamespace><Version Condition="'$(Version)'==''">2.7.1</Version>
     <DefineConstants Condition="'$(TestFeed)'=='1'">$(DefineConstants);TESTFEED</DefineConstants>
     <Product>Sunday</Product><AssemblyTitle>Sunday</AssemblyTitle><Company>Sunday</Company>
     <ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>onetap.ico</ApplicationIcon>
