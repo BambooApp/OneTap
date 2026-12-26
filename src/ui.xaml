@@ -182,9 +182,10 @@
         </UniformGrid>
       </StackPanel>
       <Grid Grid.Row="5" Margin="32,12,32,24">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <CheckBox x:Name="Keep" HorizontalAlignment="Left" Style="{StaticResource Switch}" Content="Use what's already open" ToolTip="On: uses tabs, notes and apps you already have open. Off: always opens new ones."/>
-          <CheckBox x:Name="Auto" Style="{StaticResource Switch}" Content="Start with Windows" HorizontalAlignment="Center"/>
-        <CheckBox x:Name="MusicOn" Style="{StaticResource Switch}" Content="Music bar" HorizontalAlignment="Right" VerticalAlignment="Top" ToolTip="A small bar with play and skip, over everything, while music plays. Ctrl + Alt + M hides and shows it."/>
+          <CheckBox x:Name="Auto" Grid.Column="1" Style="{StaticResource Switch}" Content="Start with Windows" HorizontalAlignment="Center"/>
+        <CheckBox x:Name="MusicOn" Grid.Column="2" Style="{StaticResource Switch}" Content="Music bar" HorizontalAlignment="Right" VerticalAlignment="Top" ToolTip="A small bar with play and skip, over everything, while music plays. Ctrl + Alt + M hides and shows it."/>
       </Grid>
     </Grid>
 
