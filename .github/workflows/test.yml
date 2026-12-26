@@ -1,0 +1,16 @@
+name: Try it on Windows
+on: { push: { branches: [try] } }
+permissions: { contents: write }
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: dotnet build -c Release -p:Version=9.0.0
+      - run: powershell -ExecutionPolicy Bypass -File test/try.ps1
+      - if: always()
+        shell: bash
+        run: |
+          cd out && git init -q -b results && git add -A && git -c user.name=test -c user.email=test@users.noreply.github.com commit -qm results
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" results

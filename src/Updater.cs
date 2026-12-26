@@ -36,6 +36,7 @@ namespace OneTap {
         /// Opened from Downloads or anywhere else: install if newer, then hand over. True means this copy should close.
         public static bool HandOver(string[] args) {
             if (string.Equals(Me, Home, StringComparison.OrdinalIgnoreCase)) {
+                try { Config.AddStartMenu(); } catch (Exception e) { Config.Log(e); }
                 foreach (var f in Directory.GetFiles(Config.Dir, "OneTap.old.exe*")) Remove(f);
                 return false;
             }
@@ -63,7 +64,7 @@ namespace OneTap {
                 string[] info; byte[] data; Version v;
                 using (var web = new WebClient()) {
                     web.Headers[HttpRequestHeader.CacheControl] = "no-cache";
-                    info = web.DownloadString(Feed + "latest.txt").Split(new[] { '\r', '\n', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    info = Latest(web).Split(new[] { '\r', '\n', ' ' }, StringSplitOptions.RemoveEmptyEntries);
                     if (info.Length < 2 || !Version.TryParse(info[0], out v) || v <= VersionOf(Home)) return null;
                     data = web.DownloadData(Feed + "versions/OneTap-" + info[0] + ".exe");
                 }
@@ -75,6 +76,19 @@ namespace OneTap {
                 return v;
             } catch (WebException) { return null; } // offline
             catch (Exception e) { Config.Log(e); return null; }
+        }
+
+        /// Asks GitHub directly, because its file servers can be 5 minutes behind.
+        static string Latest(WebClient web) {
+#if !TESTFEED
+            try {
+                using (var api = new WebClient()) {
+                    api.Headers[HttpRequestHeader.UserAgent] = "Sunday"; api.Headers[HttpRequestHeader.Accept] = "application/vnd.github.raw";
+                    return api.DownloadString("https://api.github.com/repos/BambooApp/OneTap/contents/latest.txt?ref=main");
+                }
+            } catch (WebException) { }
+#endif
+            return web.DownloadString(Feed + "latest.txt");
         }
 
         /// Never switch to a version that can't even open.

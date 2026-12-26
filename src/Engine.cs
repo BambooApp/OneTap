@@ -13,7 +13,7 @@ using Microsoft.Win32;
 namespace OneTap {
     /// Opens the three apps and puts each one in its place.
     public class Engine {
-        class Plan { public string Proc; public string File, Args = ""; public bool Shell; public Func<IntPtr, bool> Reuse; public bool AnyNew; public Func<IntPtr, bool> Named; }
+        class Plan { public string Proc; public string File, Args = ""; public bool Shell; public Func<IntPtr, bool> Reuse; public bool AnyNew, OnlyOne; public Func<IntPtr, bool> Named; public string Host; public Func<string, bool> Likely; }
 
         readonly HashSet<IntPtr> claimed = new HashSet<IntPtr>();
         readonly ConcurrentDictionary<string, object> locks = new ConcurrentDictionary<string, object>();
@@ -26,6 +26,7 @@ namespace OneTap {
 
         /// Runs everything at once. landed(i, ok) fires as each one is done. Returns the slots that failed.
         public List<int> Run(Action<int, bool> landed) {
+            Config.Note(null); Config.Note("start, use what is open: " + cfg.Reuse);
             var area = cfg.PickScreen(Native.Screens()).Work;
             int sx = area.L + area.W / 2, sy = area.T + area.H / 2;
             var rects = Layout(area, sx, sy);
@@ -34,7 +35,7 @@ namespace OneTap {
             otherProcs = new HashSet<string>(plans.Where(p => p != null && !p.AnyNew).Select(p => p.Proc));
 
             // Claim windows that are already open first, so a new one never steals them.
-            foreach (int i in Enumerable.Range(0, 3).Where(i => plans[i] != null).OrderBy(i => plans[i].Named != null ? 0 : 1)) wins[i] = FindOpen(plans[i], cfg.Slots[i]);
+            foreach (int i in Enumerable.Range(0, 3).Where(i => plans[i] != null).OrderBy(i => plans[i].Named != null ? 0 : 1)) { if (cfg.Reuse || plans[i].OnlyOne) wins[i] = FindOpen(plans[i], cfg.Slots[i]); Config.Note($"tile {i} {cfg.Slots[i].Kind}: {(wins[i] != IntPtr.Zero ? "using what is open" : "opening new")}"); }
 
             Task.WaitAll(Enumerable.Range(0, 3).Select(i => Task.Factory.StartNew(() => {
                 bool ok = false;
@@ -42,6 +43,7 @@ namespace OneTap {
                     if (wins[i] == IntPtr.Zero && plans[i] != null) wins[i] = OpenNew(plans[i]);
                     ok = wins[i] != IntPtr.Zero && Place(wins[i], rects[i]);
                 } catch (Exception e) { Config.Log(e); }
+                Config.Note($"tile {i}: {(ok ? "in place" : "failed")}");
                 landed(i, ok);
             }, TaskCreationOptions.LongRunning)).ToArray());
 
@@ -78,6 +80,18 @@ namespace OneTap {
         bool Free(IntPtr h) { lock (claimed) return !claimed.Contains(h); }
 
         IntPtr FindOpen(Plan p, Slot s) {
+            if (p.Host != null) {
+                var last0 = new IntPtr(s?.LastWindow ?? 0);
+                var list = Native.AppWindows().Where(h => Free(h) && Tabs.IsBrowser(h)).OrderBy(h => h == last0 ? 0 : 1).ToList();
+                if (list.Count == 0) return IntPtr.Zero;
+                using (var stop = new CancellationTokenSource(6000)) {
+                    var look = Task.Run(() => Tabs.Find(list, p.Host, p.Likely, stop.Token));
+                    try { if (look.Wait(8000) && look.Result != IntPtr.Zero && Claim(look.Result)) return look.Result; }
+                    catch (AggregateException e) { Config.Log(e.InnerException); }
+                }
+                // Couldn't read the browser: fall back on the window's title.
+                return list.FirstOrDefault(h => p.Reuse(h) && Claim(h));
+            }
             if (p.Named != null) return Native.AppWindows().FirstOrDefault(h => Free(h) && p.Named(h) && Claim(h));
             if (p.Reuse == null) return IntPtr.Zero;
             var last = new IntPtr(s.LastWindow);
@@ -94,7 +108,7 @@ namespace OneTap {
                 var t = Stopwatch.StartNew();
                 while (t.ElapsedMilliseconds < 25000) {
                     // A file may open as a tab in a window that was already there, so look for its name.
-                    if (p.Named != null) { var f = FindOpen(p, null); if (f != IntPtr.Zero) return f; }
+                    if (p.Named != null) { var f = Native.AppWindows().FirstOrDefault(h => (cfg.Reuse || !before.Contains(h) || t.ElapsedMilliseconds > 4000) && Free(h) && p.Named(h) && Claim(h)); if (f != IntPtr.Zero) return f; }
                     foreach (var h in Native.AppWindows()) {
                         if (p.Named != null && t.ElapsedMilliseconds < 3000) break; // give the name a chance to show
                         if (before.Contains(h) || !Free(h)) continue;
@@ -103,7 +117,7 @@ namespace OneTap {
                         if (mine && Claim(h)) return h;
                     }
                     // A program that only ever has one window may just bring the old one back.
-                    if (t.ElapsedMilliseconds > 4000 && p.Reuse != null) {
+                    if (t.ElapsedMilliseconds > 4000 && p.Reuse != null && p.Host == null) {
                         var h = FindOpen(p, new Slot());
                         if (h != IntPtr.Zero) return h;
                     }
@@ -121,12 +135,12 @@ namespace OneTap {
                 case "claude": {
                     // "Claude" as the page's own name, not just a page that mentions it.
                     var rx = new Regex(@"(^|[-–—|] )Claude( [-–—|]|$)");
-                    return Browser("https://claude.ai/new", h => rx.IsMatch(Native.Title(h)));
+                    return Browser("https://claude.ai/new", h => rx.IsMatch(Native.Title(h)), n => rx.IsMatch(n) || n.Contains("Claude"));
                 }
                 case "claudeapp": {
                     string exe = Path.Combine(local, @"AnthropicClaude\claude.exe");
-                    if (File.Exists(exe)) return new Plan { Proc = "claude", File = exe, Reuse = any };
-                    if (HasProtocol("claude")) return new Plan { Proc = "claude", File = "claude://", Shell = true, Reuse = any };
+                    if (File.Exists(exe)) return new Plan { Proc = "claude", File = exe, OnlyOne = true, Reuse = any };
+                    if (HasProtocol("claude")) return new Plan { Proc = "claude", File = "claude://", Shell = true, OnlyOne = true, Reuse = any };
                     goto case "claude";
                 }
                 case "web": {
@@ -138,8 +152,8 @@ namespace OneTap {
                 case "onenote": return new Plan { Proc = "onenote", File = AppPath("onenote.exe") ?? "onenote:", Shell = true, Reuse = any };
                 case "spotify": {
                     foreach (var exe in new[] { Path.Combine(roaming, @"Spotify\Spotify.exe"), Path.Combine(local, @"Microsoft\WindowsApps\Spotify.exe") })
-                        if (File.Exists(exe)) return new Plan { Proc = "spotify", File = exe, Shell = true, Reuse = any };
-                    if (HasProtocol("spotify")) return new Plan { Proc = "spotify", File = "spotify:", Shell = true, Reuse = any };
+                        if (File.Exists(exe)) return new Plan { Proc = "spotify", File = exe, Shell = true, OnlyOne = true, Reuse = any };
+                    if (HasProtocol("spotify")) return new Plan { Proc = "spotify", File = "spotify:", Shell = true, OnlyOne = true, Reuse = any };
                     return Browser("https://open.spotify.com", h => h.ToInt64() == s.LastWindow); // not installed: web player
                 }
                 case "file": {
@@ -158,12 +172,13 @@ namespace OneTap {
             }
         }
 
-        static Plan Browser(string url, Func<IntPtr, bool> reuse) {
+        static Plan Browser(string url, Func<IntPtr, bool> reuse, Func<string, bool> likely = null) {
+            string site = Slot.Host(url).ToLowerInvariant(); likely = likely ?? Tabs.Guess(site);
             string exe = DefaultBrowser();
-            if (exe == null) return new Plan { Proc = "?", File = url, Shell = true, AnyNew = true }; // let Windows choose
+            if (exe == null) return new Plan { Proc = "?", File = url, Shell = true, AnyNew = true, Host = site, Likely = likely, Reuse = reuse }; // let Windows choose
             string name = Path.GetFileNameWithoutExtension(exe).ToLowerInvariant();
             bool fox = Regex.IsMatch(name, "firefox|zen|librewolf|waterfox|floorp");
-            return new Plan { Proc = name, File = exe, Args = (fox ? "-new-window " : "--new-window ") + "\"" + url + "\"", Reuse = reuse };
+            return new Plan { Proc = name, File = exe, Args = (fox ? "-new-window " : "--new-window ") + "\"" + url + "\"", Reuse = reuse, Host = site, Likely = likely };
         }
 
         static string DefaultBrowser() {

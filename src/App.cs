@@ -64,11 +64,12 @@ namespace OneTap {
             tiles = new[] { F<Button>("T0"), F<Button>("T1"), F<Button>("T2") };
 
             hwnd = new WindowInteropHelper(w).EnsureHandle();
-            int round = 2; Native.DwmSetWindowAttribute(hwnd, 33, ref round, 4);
+            int round = 1; // the window draws its own corners
+             Native.DwmSetWindowAttribute(hwnd, 33, ref round, 4);
             HwndSource.FromHwnd(hwnd).AddHook(Hook);
             F<TextBlock>("Ver").Text = Updater.Nice(Updater.Mine);
             if (test) { Refresh(); return; }
-            if (!Native.RegisterHotKey(hwnd, 1, 0x4003, 0x31)) F<TextBlock>("KeyHint").Visibility = Visibility.Hidden;
+            if (!Native.RegisterHotKey(hwnd, 1, 0x4003, 0x31)) F<TextBlock>("KeyHint").Text = "Page Up takes a screenshot.";
 
             F<Grid>("Bar").MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) w.DragMove(); };
             F<Button>("Min").Click += (_, __) => w.WindowState = WindowState.Minimized;
@@ -79,15 +80,10 @@ namespace OneTap {
 
             var auto = F<CheckBox>("Auto"); auto.IsChecked = Config.StartsWithWindows;
             auto.Click += (_, __) => Try(() => Config.StartsWithWindows = auto.IsChecked == true);
-            var pg = F<CheckBox>("PgUp");
-            if (cfg.PageUp) cfg.PageUp = Native.RegisterHotKey(hwnd, 2, 0x4000, 0x21);
-            pg.IsChecked = cfg.PageUp;
-            pg.Click += (_, __) => {
-                bool want = pg.IsChecked == true;
-                if (want && !Native.RegisterHotKey(hwnd, 2, 0x4000, 0x21)) { pg.IsChecked = false; Say("Another app is already using Page Up.", true); return; }
-                if (!want) Native.UnregisterHotKey(hwnd, 2);
-                cfg.PageUp = want; cfg.Save(); Say(want ? "Press Page Up anywhere to take a screenshot." : "Page Up is back to normal scrolling.");
-            };
+            var keep = F<CheckBox>("Keep"); keep.IsChecked = cfg.Reuse;
+            keep.Click += (_, __) => { cfg.Reuse = keep.IsChecked == true; cfg.Save(); Say(cfg.Reuse ? "I'll use tabs, notes and apps you already have open." : "I'll open new windows every time."); };
+            Native.RegisterHotKey(hwnd, 2, 0x4000, 0x21); // also covers programs running as administrator
+            PageUpKey.Start(() => app.Dispatcher.BeginInvoke((Action)TakeShot));
             F<Button>("Desk").Click += (_, __) => Try(() => { Config.AddDesktopIcon(); DeskLabel(); Say("Done. Double-click \u201cSet up my screen\u201d on your desktop any time."); });
             DeskLabel();
 
@@ -105,13 +101,13 @@ namespace OneTap {
             F<TextBox>("Url").TextChanged += (_, __) => F<TextBlock>("UrlErr").Visibility = Visibility.Collapsed;
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, __) => app.Dispatcher.BeginInvoke((Action)Refresh);
 
-            tray = new WF.NotifyIcon { Text = "OneTap: click to set up your screen", Visible = true };
+            tray = new WF.NotifyIcon { Text = "Sunday: click to set up your screen", Visible = true };
             using (var s = asm.GetManifestResourceStream("onetap.ico")) tray.Icon = new System.Drawing.Icon(s, WF.SystemInformation.SmallIconSize);
             tray.MouseClick += (_, e) => { if (e.Button == WF.MouseButtons.Left) RunQuiet(); };
             var m = new WF.ContextMenuStrip();
             m.Items.Add("Set up my screen", null, (_, __) => RunQuiet());
             m.Items.Add("Take a screenshot", null, async (_, __) => { await Task.Delay(250); TakeShot(); });
-            m.Items.Add("Open OneTap", null, (_, __) => Show());
+            m.Items.Add("Open Sunday", null, (_, __) => Show());
             m.Items.Add("Quit", null, (_, __) => app.Shutdown());
             tray.ContextMenuStrip = m;
             Refresh();
@@ -154,7 +150,7 @@ namespace OneTap {
             ClosePicker(); w.Hide();
             if (cfg.ToldAboutTray) return;
             cfg.ToldAboutTray = true; cfg.Save();
-            tray.ShowBalloonTip(6000, "OneTap is still ready", "Click this icon or press Ctrl + Alt + 1. Right-click it to quit.", WF.ToolTipIcon.None);
+            tray.ShowBalloonTip(6000, "Sunday is still ready", "Click this icon or press Ctrl + Alt + 1. Right-click it to quit.", WF.ToolTipIcon.None);
         }
 
         void Say(string s, bool bad = false) { var t = F<TextBlock>("Status"); t.Text = s; t.Foreground = bad ? B("#FFC46B") : B("#A7A7AD"); }

@@ -1,4 +1,4 @@
-# OneTap
+# Sunday
 
 Sets up a second monitor in one tap: Claude in the browser on the left, Notepad top right, Spotify bottom right.
 

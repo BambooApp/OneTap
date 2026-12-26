@@ -31,7 +31,7 @@ namespace OneTap {
         static readonly string File_ = Path.Combine(Dir, "settings.txt");
         public Slot[] Slots = { new Slot { Kind = "claude" }, new Slot { Kind = "notepad" }, new Slot { Kind = "spotify" } };
         public string Screen = "";
-        public bool ToldAboutTray, PageUp = true;
+        public bool ToldAboutTray, Reuse = true;
         public string LastVersion = "";
 
         public static Config Load() {
@@ -42,7 +42,7 @@ namespace OneTap {
                     string k = line.Substring(0, i), v = line.Substring(i + 1);
                     if (k == "screen") c.Screen = v;
                     else if (k == "version") c.LastVersion = v;
-                    else if (k == "pageup") c.PageUp = v == "1";
+                    else if (k == "reuse") c.Reuse = v == "1";
                     else if (k == "tray") c.ToldAboutTray = v == "1";
                     else if (k.StartsWith("slot")) {
                         var p = v.Split(new[] { '\t' }, 3); int n = k[4] - '0';
@@ -56,10 +56,20 @@ namespace OneTap {
         public void Save() {
             try {
                 Directory.CreateDirectory(Dir);
-                var l = new List<string> { "screen=" + Screen, "tray=" + (ToldAboutTray ? "1" : "0"), "pageup=" + (PageUp ? "1" : "0"), "version=" + LastVersion };
+                var l = new List<string> { "screen=" + Screen, "tray=" + (ToldAboutTray ? "1" : "0"), "reuse=" + (Reuse ? "1" : "0"), "version=" + LastVersion };
                 for (int i = 0; i < 3; i++) l.Add($"slot{i}={Slots[i].Kind}\t{Slots[i].LastWindow}\t{Slots[i].Arg}");
                 File.WriteAllLines(File_, l);
             } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+
+        /// What the last tap did, for finding faults. No page titles or addresses.
+        static readonly List<string> run = new List<string>();
+        public static void Note(string s) {
+            lock (run) {
+                if (s == null) { run.Clear(); return; }
+                run.Add(DateTime.Now.ToString("HH:mm:ss.fff ") + s);
+                try { File.WriteAllLines(Path.Combine(Dir, "last-run.txt"), run); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
         }
 
         /// Last problem only, kept on this PC, so a fault can be looked at.
@@ -76,8 +86,9 @@ namespace OneTap {
         }
 
         public static void AddStartMenu() {
-            string f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "OneTap.lnk");
-            if (!File.Exists(f)) { Directory.CreateDirectory(Path.GetDirectoryName(f)); Shortcut.Create(f, Updater.Home, "", Dir, "OneTap"); }
+            string menu = Environment.GetFolderPath(Environment.SpecialFolder.Programs), f = Path.Combine(menu, "Sunday.lnk");
+            File.Delete(Path.Combine(menu, "OneTap.lnk")); // its name before
+            if (!File.Exists(f)) { Directory.CreateDirectory(Path.GetDirectoryName(f)); Shortcut.Create(f, Updater.Home, "", Dir, "Sunday"); }
         }
 
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
