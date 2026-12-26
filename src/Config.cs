@@ -4,7 +4,7 @@ using System.IO;
 using Microsoft.Win32;
 
 namespace OneTap {
-    /// Kinds: claude, claudeapp, web, notepad, onenote, spotify, app
+    /// Kinds: claude, claudeapp, web, notepad, onenote, spotify, app, file
     public class Slot {
         public string Kind, Arg = "";
         public long LastWindow;
@@ -31,7 +31,7 @@ namespace OneTap {
         static readonly string File_ = Path.Combine(Dir, "settings.txt");
         public Slot[] Slots = { new Slot { Kind = "claude" }, new Slot { Kind = "notepad" }, new Slot { Kind = "spotify" } };
         public string Screen = "";
-        public bool ToldAboutTray;
+        public bool ToldAboutTray, PageUp = true;
         public string LastVersion = "";
 
         public static Config Load() {
@@ -42,6 +42,7 @@ namespace OneTap {
                     string k = line.Substring(0, i), v = line.Substring(i + 1);
                     if (k == "screen") c.Screen = v;
                     else if (k == "version") c.LastVersion = v;
+                    else if (k == "pageup") c.PageUp = v == "1";
                     else if (k == "tray") c.ToldAboutTray = v == "1";
                     else if (k.StartsWith("slot")) {
                         var p = v.Split(new[] { '\t' }, 3); int n = k[4] - '0';
@@ -55,7 +56,7 @@ namespace OneTap {
         public void Save() {
             try {
                 Directory.CreateDirectory(Dir);
-                var l = new List<string> { "screen=" + Screen, "tray=" + (ToldAboutTray ? "1" : "0"), "version=" + LastVersion };
+                var l = new List<string> { "screen=" + Screen, "tray=" + (ToldAboutTray ? "1" : "0"), "pageup=" + (PageUp ? "1" : "0"), "version=" + LastVersion };
                 for (int i = 0; i < 3; i++) l.Add($"slot{i}={Slots[i].Kind}\t{Slots[i].LastWindow}\t{Slots[i].Arg}");
                 File.WriteAllLines(File_, l);
             } catch (IOException) { } catch (UnauthorizedAccessException) { }

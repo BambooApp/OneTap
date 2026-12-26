@@ -13,7 +13,7 @@ using Microsoft.Win32;
 namespace OneTap {
     /// Opens the three apps and puts each one in its place.
     public class Engine {
-        class Plan { public string Proc; public string File, Args = ""; public bool Shell; public Func<IntPtr, bool> Reuse; public bool AnyNew; }
+        class Plan { public string Proc; public string File, Args = ""; public bool Shell; public Func<IntPtr, bool> Reuse; public bool AnyNew; public Func<IntPtr, bool> Named; }
 
         readonly HashSet<IntPtr> claimed = new HashSet<IntPtr>();
         readonly ConcurrentDictionary<string, object> locks = new ConcurrentDictionary<string, object>();
@@ -30,16 +30,16 @@ namespace OneTap {
             int sx = area.L + area.W / 2, sy = area.T + area.H / 2;
             var rects = Layout(area, sx, sy);
             var wins = new IntPtr[3];
-            var plans = cfg.Slots.Select(MakePlan).ToArray();
-            otherProcs = new HashSet<string>(plans.Where(p => !p.AnyNew).Select(p => p.Proc));
+            var plans = cfg.Slots.Select(s => { try { return MakePlan(s); } catch (Exception e) { Config.Log(e); return null; } }).ToArray();
+            otherProcs = new HashSet<string>(plans.Where(p => p != null && !p.AnyNew).Select(p => p.Proc));
 
             // Claim windows that are already open first, so a new one never steals them.
-            for (int i = 0; i < 3; i++) wins[i] = FindOpen(plans[i], cfg.Slots[i]);
+            foreach (int i in Enumerable.Range(0, 3).Where(i => plans[i] != null).OrderBy(i => plans[i].Named != null ? 0 : 1)) wins[i] = FindOpen(plans[i], cfg.Slots[i]);
 
             Task.WaitAll(Enumerable.Range(0, 3).Select(i => Task.Factory.StartNew(() => {
                 bool ok = false;
                 try {
-                    if (wins[i] == IntPtr.Zero) wins[i] = OpenNew(plans[i]);
+                    if (wins[i] == IntPtr.Zero && plans[i] != null) wins[i] = OpenNew(plans[i]);
                     ok = wins[i] != IntPtr.Zero && Place(wins[i], rects[i]);
                 } catch (Exception e) { Config.Log(e); }
                 landed(i, ok);
@@ -78,6 +78,7 @@ namespace OneTap {
         bool Free(IntPtr h) { lock (claimed) return !claimed.Contains(h); }
 
         IntPtr FindOpen(Plan p, Slot s) {
+            if (p.Named != null) return Native.AppWindows().FirstOrDefault(h => Free(h) && p.Named(h) && Claim(h));
             if (p.Reuse == null) return IntPtr.Zero;
             var last = new IntPtr(s.LastWindow);
             foreach (var h in Native.AppWindows().OrderBy(h => h == last ? 0 : 1))
@@ -92,7 +93,10 @@ namespace OneTap {
                 Process.Start(new ProcessStartInfo(p.File, p.Args) { UseShellExecute = p.Shell })?.Dispose();
                 var t = Stopwatch.StartNew();
                 while (t.ElapsedMilliseconds < 25000) {
+                    // A file may open as a tab in a window that was already there, so look for its name.
+                    if (p.Named != null) { var f = FindOpen(p, null); if (f != IntPtr.Zero) return f; }
                     foreach (var h in Native.AppWindows()) {
+                        if (p.Named != null && t.ElapsedMilliseconds < 3000) break; // give the name a chance to show
                         if (before.Contains(h) || !Free(h)) continue;
                         string proc = Native.ProcOf(h);
                         bool mine = proc == p.Proc || (p.AnyNew && t.ElapsedMilliseconds > 2500 && proc != "explorer" && !otherProcs.Contains(proc));
@@ -137,6 +141,15 @@ namespace OneTap {
                         if (File.Exists(exe)) return new Plan { Proc = "spotify", File = exe, Shell = true, Reuse = any };
                     if (HasProtocol("spotify")) return new Plan { Proc = "spotify", File = "spotify:", Shell = true, Reuse = any };
                     return Browser("https://open.spotify.com", h => h.ToInt64() == s.LastWindow); // not installed: web player
+                }
+                case "file": {
+                    if (!File.Exists(s.Arg)) throw new FileNotFoundException("The file has moved or was deleted", s.Arg);
+                    string opener = Native.OpenerOf(s.Arg);
+                    var rx = new Regex(@"(^|[\s*\\/\[(])" + Regex.Escape(Path.GetFileNameWithoutExtension(s.Arg)) + "(" + Regex.Escape(Path.GetExtension(s.Arg)) + @")?($|[\s*\])])", RegexOptions.IgnoreCase);
+                    return new Plan { Proc = opener ?? "?", File = s.Arg, Shell = true, AnyNew = true, Named = h => {
+                        string proc = Native.ProcOf(h);
+                        return (opener == null ? proc != "explorer" : proc == opener) && rx.IsMatch(Native.Title(h));
+                    } };
                 }
                 default: {
                     string target = s.Arg.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? Shortcut.Target(s.Arg) : s.Arg;

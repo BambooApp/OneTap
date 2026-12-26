@@ -44,6 +44,15 @@ namespace OneTap {
         [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
         [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageNameW(IntPtr p, uint f, StringBuilder s, ref int n);
 
+        [DllImport("shlwapi", CharSet = CharSet.Unicode)] static extern int AssocQueryStringW(uint f, int what, string ext, string verb, StringBuilder s, ref int n);
+        /// Name of the program that opens this kind of file, or null when Windows won't say (Store apps).
+        public static string OpenerOf(string file) {
+            var s = new StringBuilder(1024); int n = 1024;
+            if (AssocQueryStringW(0, 2, Path.GetExtension(file), null, s, ref n) != 0 || s.Length == 0) return null;
+            string p = Path.GetFileNameWithoutExtension(s.ToString()).ToLowerInvariant();
+            return p == "openwith" || p == "rundll32" ? null : p;
+        }
+
         public static string Title(IntPtr h) { var s = new StringBuilder(512); GetWindowTextW(h, s, 512); return s.ToString(); }
 
         /// Lower-case exe name without extension that owns a window.
@@ -58,13 +67,13 @@ namespace OneTap {
         }
 
         /// Real app windows, front-most first. Skips hidden, tool, owned and other-desktop windows.
-        public static List<IntPtr> AppWindows() {
+        public static List<IntPtr> AppWindows(bool mine = false) {
             var list = new List<IntPtr>();
             uint me = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
             EnumWindows((h, _) => {
                 if (!IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero) return true;
                 if ((GetWindowLongW(h, -20) & 0x80) != 0) return true;
-                GetWindowThreadProcessId(h, out uint pid); if (pid == me) return true;
+                GetWindowThreadProcessId(h, out uint pid); if (pid == me && !mine) return true;
                 if (DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0) return true;
                 if (!IsIconic(h)) { GetWindowRect(h, out var r); if (r.W < 120 || r.H < 80) return true; }
                 if (Title(h).Length == 0) return true;

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net48</TargetFramework><LangVersion>latest</LangVersion>
-    <AssemblyName>OneTap</AssemblyName><RootNamespace>OneTap</RootNamespace><Version Condition="'$(Version)'==''">1.1.0</Version>
+    <AssemblyName>OneTap</AssemblyName><RootNamespace>OneTap</RootNamespace><Version Condition="'$(Version)'==''">1.2.0</Version>
     <DefineConstants Condition="'$(TestFeed)'=='1'">$(DefineConstants);TESTFEED</DefineConstants>
     <Product>OneTap</Product><AssemblyTitle>OneTap</AssemblyTitle><Company>OneTap</Company>
     <ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>onetap.ico</ApplicationIcon>
@@ -11,6 +11,10 @@
   <ItemGroup>
     <Compile Include="src/*.cs" />
     <EmbeddedResource Include="src/ui.xaml" LogicalName="ui.xaml" />
+    <EmbeddedResource Include="src/card.xaml" LogicalName="card.xaml" />
+    <EmbeddedResource Include="src/Figtree-Regular.ttf" LogicalName="Figtree-Regular.ttf" />
+    <EmbeddedResource Include="src/Figtree-Bold.ttf" LogicalName="Figtree-Bold.ttf" />
+    <EmbeddedResource Include="src/Figtree-ExtraBold.ttf" LogicalName="Figtree-ExtraBold.ttf" />
     <EmbeddedResource Include="onetap.ico" LogicalName="onetap.ico" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <Reference Include="PresentationCore" /><Reference Include="PresentationFramework" /><Reference Include="WindowsBase" />

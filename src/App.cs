@@ -60,6 +60,7 @@ namespace OneTap {
             var asm = Assembly.GetExecutingAssembly();
             using (var s = asm.GetManifestResourceStream("ui.xaml")) w = (Window)XamlReader.Load(s);
             using (var s = asm.GetManifestResourceStream("onetap.ico")) w.Icon = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            Look.Apply(w);
             tiles = new[] { F<Button>("T0"), F<Button>("T1"), F<Button>("T2") };
 
             hwnd = new WindowInteropHelper(w).EnsureHandle();
@@ -78,12 +79,27 @@ namespace OneTap {
 
             var auto = F<CheckBox>("Auto"); auto.IsChecked = Config.StartsWithWindows;
             auto.Click += (_, __) => Try(() => Config.StartsWithWindows = auto.IsChecked == true);
+            var pg = F<CheckBox>("PgUp");
+            if (cfg.PageUp) cfg.PageUp = Native.RegisterHotKey(hwnd, 2, 0x4000, 0x21);
+            pg.IsChecked = cfg.PageUp;
+            pg.Click += (_, __) => {
+                bool want = pg.IsChecked == true;
+                if (want && !Native.RegisterHotKey(hwnd, 2, 0x4000, 0x21)) { pg.IsChecked = false; Say("Another app is already using Page Up.", true); return; }
+                if (!want) Native.UnregisterHotKey(hwnd, 2);
+                cfg.PageUp = want; cfg.Save(); Say(want ? "Press Page Up anywhere to take a screenshot." : "Page Up is back to normal scrolling.");
+            };
             F<Button>("Desk").Click += (_, __) => Try(() => { Config.AddDesktopIcon(); DeskLabel(); Say("Done. Double-click \u201cSet up my screen\u201d on your desktop any time."); });
             DeskLabel();
 
             F<Button>("PickClose").Click += (_, __) => ClosePicker();
             F<Rectangle>("Shade").MouseLeftButtonDown += (_, __) => ClosePicker();
             w.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && F<Grid>("Picker").IsVisible) { ClosePicker(); e.Handled = true; } };
+            F<Button>("UseFile").Click += (_, __) => PickFile();
+            for (int i = 0; i < 3; i++) {
+                int n = i; tiles[i].AllowDrop = true;
+                tiles[i].DragOver += (_, e) => { e.Effects = !busy && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Link : DragDropEffects.None; e.Handled = true; };
+                tiles[i].Drop += (_, e) => { if (!busy && e.Data.GetData(DataFormats.FileDrop) is string[] f && f.Length > 0 && File.Exists(f[0])) { picking = n; UseFile(f[0]); } };
+            }
             F<Button>("UseUrl").Click += (_, __) => UseUrl();
             F<TextBox>("Url").KeyDown += (_, e) => { if (e.Key == Key.Enter) UseUrl(); };
             F<TextBox>("Url").TextChanged += (_, __) => F<TextBlock>("UrlErr").Visibility = Visibility.Collapsed;
@@ -94,6 +110,7 @@ namespace OneTap {
             tray.MouseClick += (_, e) => { if (e.Button == WF.MouseButtons.Left) RunQuiet(); };
             var m = new WF.ContextMenuStrip();
             m.Items.Add("Set up my screen", null, (_, __) => RunQuiet());
+            m.Items.Add("Take a screenshot", null, async (_, __) => { await Task.Delay(250); TakeShot(); });
             m.Items.Add("Open OneTap", null, (_, __) => Show());
             m.Items.Add("Quit", null, (_, __) => app.Shutdown());
             tray.ContextMenuStrip = m;
@@ -116,10 +133,10 @@ namespace OneTap {
         /// Moves to the new version as soon as nobody is looking and nothing is running.
         void SwitchOver() { if (ready != null && !busy && !w.IsVisible) { Restart = true; app.Shutdown(); } }
 
-        public void Dispose() { tray.Visible = false; tray.Dispose(); Native.UnregisterHotKey(hwnd, 1); }
-        IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) { if (msg == 0x312) { RunQuiet(); handled = true; } return IntPtr.Zero; }
+        public void Dispose() { tray.Visible = false; tray.Dispose(); Native.UnregisterHotKey(hwnd, 1); Native.UnregisterHotKey(hwnd, 2); }
+        IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) { if (msg == 0x312) { handled = true; if (wp.ToInt32() == 2) TakeShot(); else RunQuiet(); } return IntPtr.Zero; }
 
-        public void Show() { Refresh(); if (news) { news = false; Say("Updated to version " + Updater.Nice(Updater.Mine) + "."); } w.Show(); if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; w.Activate(); F<Button>("Go").Focus(); }
+        public void Show() { int h = DateTime.Now.Hour; F<TextBlock>("Hello").Text = h < 5 || h >= 18 ? "Good evening" : h < 12 ? "Good morning" : "Good afternoon"; Refresh(); if (news) { news = false; Say("Updated to version " + Updater.Nice(Updater.Mine) + "."); } w.Show(); if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; w.Activate(); F<Button>("Go").Focus(); }
 
         void Hide() {
             ClosePicker(); w.Hide(); SwitchOver();
@@ -128,7 +145,7 @@ namespace OneTap {
             tray.ShowBalloonTip(6000, "OneTap is still ready", "Click this icon or press Ctrl + Alt + 1. Right-click it to quit.", WF.ToolTipIcon.None);
         }
 
-        void Say(string s, bool bad = false) { var t = F<TextBlock>("Status"); t.Text = s; t.Foreground = bad ? B("#FFD02E") : B("#D5DAFF"); }
+        void Say(string s, bool bad = false) { var t = F<TextBlock>("Status"); t.Text = s; t.Foreground = bad ? B("#FFC46B") : B("#A7A7AD"); }
         void Try(Action a) { try { a(); } catch (Exception e) { Say("Windows didn't allow that: " + e.Message, true); } }
         void DeskLabel() => F<Button>("Desk").Content = File.Exists(Config.DesktopIcon) ? "The icon is on your desktop" : "Put a one-tap icon on my desktop";
 
@@ -146,14 +163,19 @@ namespace OneTap {
             double k = Math.Min(520.0 / s.Work.W, 292.0 / s.Work.H);
             var stage = F<Grid>("Stage"); stage.Width = Math.Round(s.Work.W * k); stage.Height = Math.Round(s.Work.H * k);
             for (int i = 0; i < 3; i++) Paint(i);
-            if (!busy) Say(all.Count == 1 ? "I only see one screen, so I'll use this one. Plug in the second and I'll switch." : "Tap a tile to change what opens there.");
+            if (!busy) Say(all.Count == 1 ? "I only see one screen, so I'll use this one. Plug in the second and I'll switch." : "Tap a tile to change what opens there, or drop a file on it.");
         }
 
-        static string Look(string kind) => kind == "notepad" || kind == "onenote" ? "note" : kind == "spotify" ? "music" : kind.StartsWith("claude") ? "chat" : "win";
+        static string Art0(Slot s) {
+            if (s.Kind != "file") return Art0(s.Kind);
+            string x = System.IO.Path.GetExtension(s.Arg).ToLowerInvariant();
+            return ".txt.md.rtf.doc.docx.odt.one.pdf.log".Contains(x) && x != "" ? "note" : ".mp3.wav.flac.m4a".Contains(x) && x != "" ? "music" : "win";
+        }
+        static string Art0(string kind) => kind == "notepad" || kind == "onenote" ? "note" : kind == "spotify" ? "music" : kind.StartsWith("claude") ? "chat" : "win";
         static string Tint(string look) => look == "note" ? "#FFF1C9" : look == "music" ? "#86E3AE" : look == "chat" ? "#FFB595" : "#BFD6FF";
 
         void Paint(int i) {
-            var s = cfg.Slots[i]; string look = Look(s.Kind);
+            var s = cfg.Slots[i]; string look = Art0(s);
             var g = new Grid { Margin = new Thickness(14, 12, 14, 12) };
             var label = new TextBlock { Text = s.Label, FontSize = i == 0 ? 24 : 19, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Top };
             g.Children.Add(label);
@@ -231,13 +253,24 @@ namespace OneTap {
             tiles[i].BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(120)));
         }
 
+        // ---- Page Up ----
+        void TakeShot() {
+            try { Shot.Press(async (bmp, screen) => {
+                try {
+                    using (bmp) { Shot.Copy(bmp); string f = await Task.Run(() => Shot.Save(bmp)); Card.Show(f, screen); }
+                } catch (Exception e) { Config.Log(e); tray.ShowBalloonTip(5000, "The screenshot didn't save", e.Message, WF.ToolTipIcon.Warning); }
+            }); } catch (Exception e) { Config.Log(e); }
+        }
+
         // ---- choosing what goes in a tile ----
         void Pick(int i) {
             picking = i;
             F<TextBlock>("PickTitle").Text = i == 0 ? "What goes on the left?" : i == 1 ? "What goes top right?" : "What goes bottom right?";
             var g = F<UniformGrid>("Choices"); g.Children.Clear();
             void Add(string kind, string text) {
-                var b = new Button { Style = (Style)w.FindResource("Choice"), Content = text, Background = B(Tint(Look(kind))) };
+                var b = new Button { Style = (Style)w.FindResource("Choice"), Content = text, Background = B("#232327") };
+                var dot = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(5), Background = B(Tint(Art0(kind))), Margin = new Thickness(0, 1, 12, 0) };
+                b.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { dot, new TextBlock { Text = text } } };
                 b.Click += (_, __) => { if (kind == "app") PickApp(); else Use(kind, ""); };
                 g.Children.Add(b);
             }
@@ -259,6 +292,13 @@ namespace OneTap {
             var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose an app", Filter = "Apps|*.exe;*.lnk", DereferenceLinks = false, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms) };
             if (d.ShowDialog(w) == true) Use("app", d.FileName);
         }
+
+        void PickFile() {
+            var c = cfg.Slots[picking]; string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose any file", Filter = "All files|*.*", InitialDirectory = c.Kind == "file" ? System.IO.Path.GetDirectoryName(c.Arg) : docs };
+            if (d.ShowDialog(w) == true) UseFile(d.FileName);
+        }
+        void UseFile(string f) { string x = System.IO.Path.GetExtension(f).ToLowerInvariant(); Use(x == ".exe" || x == ".lnk" ? "app" : "file", f); }
 
         void UseUrl() {
             string t = F<TextBox>("Url").Text.Trim();
