@@ -17,7 +17,7 @@ namespace OneTap {
         [DllImport("user32")] static extern bool SetForegroundWindow(IntPtr h);
 
         static readonly Color Ink = Color.FromArgb(11, 11, 12), Green = Color.FromArgb(30, 215, 96), Grey = Color.FromArgb(180, 180, 186);
-        static Shot open;
+        static Shot open; public static bool Active => open != null;
         readonly List<Pane> panes = new List<Pane>(); readonly List<RECT> windows; readonly IntPtr before; readonly Action<Bitmap, Screen2> done;
 
         /// Starts a screenshot. Pressing the key a second time takes the whole screen the mouse is on.

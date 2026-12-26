@@ -36,11 +36,11 @@ namespace OneTap {
                 var ui = new UI(app);
                 foreach (var p in new[] { Tuple.Create(sGo, (Action)ui.RunQuiet), Tuple.Create(sShow, (Action)ui.Show) })
                     ThreadPool.RegisterWaitForSingleObject(p.Item1, (_, __) => app.Dispatcher.BeginInvoke(p.Item2), null, -1, false);
-                if (go) ui.RunQuiet(); else if (!tray) ui.Show();
+                if (go) ui.RunQuiet(); else if (args.FirstOrDefault(x => x.StartsWith("--at=")) is string at) ui.ShowAt(at.Substring(5)); else if (!tray) ui.Show();
                 app.Run();
                 ui.Dispose();
                 one.ReleaseMutex();
-                if (ui.Restart) Updater.Start("--tray --updated");
+                if (ui.Restart) Updater.Start(ui.Again);
                 return 0;
             }
         }
@@ -121,25 +121,37 @@ namespace OneTap {
 
         bool news;
         async void KeepUpdated() {
-            await Task.Delay(4000); // never slow down the first tap
-            while (ready == null) {
+            await Task.Delay(1500); // let the window appear first
+            while (true) {
+                lastCheck = DateTime.UtcNow; look = false;
                 ready = await Task.Run(() => Updater.Check());
-                if (ready == null) await Task.Delay(TimeSpan.FromMinutes(20));
+                if (ready != null) break;
+                // every 5 minutes, and whenever the window is opened
+                while (DateTime.UtcNow - lastCheck < TimeSpan.FromMinutes(5) && !(look && DateTime.UtcNow - lastCheck > TimeSpan.FromSeconds(20))) await Task.Delay(500);
             }
-            if (w.IsVisible && !busy) Say("Version " + Updater.Nice(ready) + " is here. It switches on when you close this window.");
-            SwitchOver();
+            // Switch straight away, unless something is in the middle of happening.
+            while (busy || Shot.Active || F<Grid>("Picker").IsVisible) await Task.Delay(300);
+            if (w.IsVisible && w.WindowState == WindowState.Normal) {
+                Say("Updating to version " + Updater.Nice(ready) + "\u2026"); await Task.Delay(700);
+                Native.GetWindowRect(hwnd, out var r); Again = "--updated --at=" + r.L + "," + r.T;
+            }
+            Restart = true; app.Shutdown();
         }
+        DateTime lastCheck; bool look; public string Again = "--tray --updated";
 
-        /// Moves to the new version as soon as nobody is looking and nothing is running.
-        void SwitchOver() { if (ready != null && !busy && !w.IsVisible) { Restart = true; app.Shutdown(); } }
+        /// After an update, come back exactly where the window was.
+        public void ShowAt(string at) {
+            Show(); var p = at.Split(',');
+            if (p.Length == 2 && int.TryParse(p[0], out int x) && int.TryParse(p[1], out int y)) Native.SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, 0x15);
+        }
 
         public void Dispose() { tray.Visible = false; tray.Dispose(); Native.UnregisterHotKey(hwnd, 1); Native.UnregisterHotKey(hwnd, 2); }
         IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) { if (msg == 0x312) { handled = true; if (wp.ToInt32() == 2) TakeShot(); else RunQuiet(); } return IntPtr.Zero; }
 
-        public void Show() { int h = DateTime.Now.Hour; F<TextBlock>("Hello").Text = h < 5 || h >= 18 ? "Good evening" : h < 12 ? "Good morning" : "Good afternoon"; Refresh(); if (news) { news = false; Say("Updated to version " + Updater.Nice(Updater.Mine) + "."); } w.Show(); if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; w.Activate(); F<Button>("Go").Focus(); }
+        public void Show() { look = true; int h = DateTime.Now.Hour; F<TextBlock>("Hello").Text = h < 5 || h >= 18 ? "Good evening" : h < 12 ? "Good morning" : "Good afternoon"; Refresh(); if (news) { news = false; Say("Updated to version " + Updater.Nice(Updater.Mine) + "."); } w.Show(); if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; w.Activate(); F<Button>("Go").Focus(); }
 
         void Hide() {
-            ClosePicker(); w.Hide(); SwitchOver();
+            ClosePicker(); w.Hide();
             if (cfg.ToldAboutTray) return;
             cfg.ToldAboutTray = true; cfg.Save();
             tray.ShowBalloonTip(6000, "OneTap is still ready", "Click this icon or press Ctrl + Alt + 1. Right-click it to quit.", WF.ToolTipIcon.None);
@@ -231,7 +243,6 @@ namespace OneTap {
                 Say((bad.Count == 3 ? "None of the apps opened. Try once more." : string.Join(" and ", bad.Select(i => cfg.Slots[i].Label)) + " didn't open. Tap the tile to pick something else."), true);
                 if (quiet) { w.Show(); w.Activate(); }
             }
-            SwitchOver();
         }
 
         void Leave(int i) {
