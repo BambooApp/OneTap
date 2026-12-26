@@ -53,6 +53,7 @@ namespace OneTap {
             return p == "openwith" || p == "rundll32" ? null : p;
         }
 
+        [DllImport("user32")] public static extern bool AllowSetForegroundWindow(int pid);
         public static string Title(IntPtr h) { var s = new StringBuilder(512); GetWindowTextW(h, s, 512); return s.ToString(); }
 
         /// Lower-case exe name without extension that owns a window.

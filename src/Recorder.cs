@@ -112,14 +112,15 @@ namespace OneTap {
                     double due = t.Elapsed.TotalMilliseconds; double next = Math.Ceiling((due + 1) * fps / 1000) * 1000 / fps;
                     int rest = (int)(next - due); if (rest > 0) Thread.Sleep(rest);
                 } while (!stop || n < 5);
-                film.Finish(); Config.Note($"film {w}x{h}, {n} pictures in {t.Elapsed.TotalSeconds:0.0} s");
+                film.Finish(); Config.Note($"film {w}x{h}, {n} pictures in {t.Elapsed.TotalSeconds:0.0} s, pointer {pointer}");
             } catch (Exception e) { error = e; Config.Log(e); }
             finally { film?.Dispose(); if (mem != IntPtr.Zero) DeleteDC(mem); if (dib != IntPtr.Zero) DeleteObject(dib); if (scr != IntPtr.Zero) ReleaseDC(IntPtr.Zero, scr); timeEndPeriod(1); }
         }
 
+        int pointer;
         void Mouse(IntPtr dc, double k) {
             var c = new CURSOR { size = Marshal.SizeOf(typeof(CURSOR)) };
-            if (!GetCursorInfo(ref c) || c.flags != 1 || !GetIconInfo(c.h, out var i)) return;
+            bool got = GetCursorInfo(ref c); pointer = c.flags; if (!got || c.flags != 1 || !GetIconInfo(c.h, out var i)) return;
             DrawIconEx(dc, (int)((c.x - area.L) * k) - i.hx, (int)((c.y - area.T) * k) - i.hy, c.h, 0, 0, 0, IntPtr.Zero, 3);
             if (i.mask != IntPtr.Zero) DeleteObject(i.mask); if (i.color != IntPtr.Zero) DeleteObject(i.color);
         }

@@ -32,7 +32,7 @@ namespace OneTap {
             using (var sShow = new EventWaitHandle(false, EventResetMode.AutoReset, "OneTap.Show")) {
                 // After an update the old copy needs a moment to close.
                 try { first = one.WaitOne(args.Contains("--updated") ? 10000 : 0); } catch (AbandonedMutexException) { first = true; }
-                if (!first) { (go ? sGo : sShow).Set(); return 0; } // already running: just tell it
+                if (!first) { Native.AllowSetForegroundWindow(-1); (go ? sGo : sShow).Set(); return 0; } // already running: just tell it
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 app.DispatcherUnhandledException += (_, e) => { Config.Log(e.Exception); e.Handled = true; }; // one fault never takes the app down
                 var ui = new UI(app);
@@ -163,7 +163,7 @@ namespace OneTap {
         public void Dispose() { Recorder.Finish(); tray.Visible = false; tray.Dispose(); for (int i = 2; i < 20; i++) Native.UnregisterHotKey(hwnd, i); }
         IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) { if (msg == 0x312) { handled = true; int id = wp.ToInt32(); if (id == 2) TakeShot(); else if (id == 10) PutBack(); else RunSetup(id - 11); } return IntPtr.Zero; }
 
-        public void Show() { look = true; int h = DateTime.Now.Hour; F<TextBlock>("Hello").Text = h < 5 || h >= 18 ? "Good evening" : h < 12 ? "Good morning" : "Good afternoon"; Refresh(); if (news) { news = false; Say("Updated to version " + Updater.Nice(Updater.Mine) + "."); } w.Show(); if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; w.Activate(); F<Button>("Go").Focus(); }
+        public void Show() { look = true; int h = DateTime.Now.Hour; F<TextBlock>("Hello").Text = h < 5 || h >= 18 ? "Good evening" : h < 12 ? "Good morning" : "Good afternoon"; Refresh(); if (news) { news = false; Say("Updated to version " + Updater.Nice(Updater.Mine) + "."); } w.Show(); if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; w.Topmost = true; w.Topmost = false; w.Activate(); F<Button>("Go").Focus(); }
 
         void Hide() {
             ClosePicker(); CloseNamer(); w.Hide();
