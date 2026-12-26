@@ -17,7 +17,7 @@ namespace OneTap {
         [DllImport("user32")] static extern bool SetForegroundWindow(IntPtr h);
 
         static readonly Color Ink = Color.FromArgb(11, 11, 12), Green = Color.FromArgb(30, 215, 96), Grey = Color.FromArgb(180, 180, 186);
-        static Shot open; public static bool Active => open != null;
+        static volatile Shot open; public static bool Active => open != null;
         readonly List<Pane> panes = new List<Pane>(); readonly List<RECT> windows; readonly IntPtr before; readonly Action<Bitmap, Screen2> done;
 
         /// Starts a screenshot. Pressing the key a second time takes the whole screen the mouse is on.
@@ -32,6 +32,8 @@ namespace OneTap {
             try { foreach (var p in panes) p.Show(); } catch { foreach (var p in panes) p.Close(); throw; } // never leave a frozen screen behind
             (panes.FirstOrDefault(p => p.HasMouse) ?? panes[0]).Activate();
         }
+
+        public static void Cancel() { var s = open; if (s != null) s.Finish(s.panes[0], null); }
 
         void Whole() { var p = panes.FirstOrDefault(x => x.HasMouse) ?? panes[0]; Finish(p, new Rectangle(Point.Empty, p.Size)); }
 

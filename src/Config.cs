@@ -12,6 +12,7 @@ namespace OneTap {
             get {
                 switch (Kind) {
                     case "claude": return "Claude";
+                    case "none": return "Empty";
                     case "claudeapp": return "Claude app";
                     case "notepad": return "Notepad";
                     case "onenote": return "OneNote";
@@ -29,7 +30,11 @@ namespace OneTap {
     public class Config {
         public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OneTap");
         static readonly string File_ = Path.Combine(Dir, "settings.txt");
-        public Slot[] Slots = { new Slot { Kind = "claude" }, new Slot { Kind = "notepad" }, new Slot { Kind = "spotify" } };
+        public Slot[] Slots = { new Slot { Kind = "claude" }, new Slot { Kind = "notepad" }, new Slot { Kind = "spotify" }, new Slot { Kind = "none" } };
+        /// How many apps share the screen, 1 to 4. Tiles: 0 left (or top left), 1 right (or top right), 2 bottom right, 3 bottom left.
+        public int Count = 3;
+        public bool Shown(int i) => i < Count;
+        public bool Active(int i) => i < Count && Slots[i].Kind != "none";
         public string Screen = "";
         public bool ToldAboutTray, Reuse = true;
         public string LastVersion = "";
@@ -42,11 +47,12 @@ namespace OneTap {
                     string k = line.Substring(0, i), v = line.Substring(i + 1);
                     if (k == "screen") c.Screen = v;
                     else if (k == "version") c.LastVersion = v;
+                    else if (k == "count") { if (int.TryParse(v, out int n) && n >= 1 && n <= 4) c.Count = n; }
                     else if (k == "reuse") c.Reuse = v == "1";
                     else if (k == "tray") c.ToldAboutTray = v == "1";
                     else if (k.StartsWith("slot")) {
                         var p = v.Split(new[] { '\t' }, 3); int n = k[4] - '0';
-                        if (p.Length == 3 && n >= 0 && n < 3) { long.TryParse(p[1], out long w); c.Slots[n] = new Slot { Kind = p[0], LastWindow = w, Arg = p[2] }; }
+                        if (p.Length == 3 && n >= 0 && n < 4) { long.TryParse(p[1], out long w); c.Slots[n] = new Slot { Kind = p[0], LastWindow = w, Arg = p[2] }; }
                     }
                 }
             } catch (IOException) { } catch (UnauthorizedAccessException) { }
@@ -57,7 +63,8 @@ namespace OneTap {
             try {
                 Directory.CreateDirectory(Dir);
                 var l = new List<string> { "screen=" + Screen, "tray=" + (ToldAboutTray ? "1" : "0"), "reuse=" + (Reuse ? "1" : "0"), "version=" + LastVersion };
-                for (int i = 0; i < 3; i++) l.Add($"slot{i}={Slots[i].Kind}\t{Slots[i].LastWindow}\t{Slots[i].Arg}");
+                l.Add("count=" + Count);
+                for (int i = 0; i < 4; i++) l.Add($"slot{i}={Slots[i].Kind}\t{Slots[i].LastWindow}\t{Slots[i].Arg}");
                 File.WriteAllLines(File_, l);
             } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }

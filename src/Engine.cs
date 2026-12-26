@@ -21,23 +21,26 @@ namespace OneTap {
         HashSet<string> otherProcs = new HashSet<string>();
         public Engine(Config c) { cfg = c; }
 
-        public static RECT[] Layout(RECT a, int x, int y) => new[] {
-            new RECT(a.L, a.T, x, a.B), new RECT(x, a.T, a.R, y), new RECT(x, y, a.R, a.B) };
+        /// x: where left meets right. l, r: where top meets bottom on each side.
+        static RECT[] Layout(int count, RECT a, int x, int l, int r) {
+            if (count == 1) { x = a.R; l = r = a.B; } else if (count == 2) l = r = a.B; else if (count == 3) l = a.B;
+            return new[] { new RECT(a.L, a.T, x, l), new RECT(x, a.T, a.R, r), new RECT(x, r, a.R, a.B), new RECT(a.L, l, x, a.B) };
+        }
 
         /// Runs everything at once. landed(i, ok) fires as each one is done. Returns the slots that failed.
         public List<int> Run(Action<int, bool> landed) {
-            Config.Note(null); Config.Note("start, use what is open: " + cfg.Reuse);
+            Config.Note(null); Config.Note("start, apps: " + cfg.Count + ", use what is open: " + cfg.Reuse);
             var area = cfg.PickScreen(Native.Screens()).Work;
-            int sx = area.L + area.W / 2, sy = area.T + area.H / 2;
-            var rects = Layout(area, sx, sy);
-            var wins = new IntPtr[3];
-            var plans = cfg.Slots.Select(s => { try { return MakePlan(s); } catch (Exception e) { Config.Log(e); return null; } }).ToArray();
+            int n = cfg.Count, sx = area.L + area.W / 2, sl = area.T + area.H / 2, sr = sl;
+            var rects = Layout(n, area, sx, sl, sr);
+            var wins = new IntPtr[4]; var on = Enumerable.Range(0, 4).Where(cfg.Active).ToArray();
+            var plans = cfg.Slots.Select((s, i) => { try { return cfg.Active(i) ? MakePlan(s) : null; } catch (Exception e) { Config.Log(e); return null; } }).ToArray();
             otherProcs = new HashSet<string>(plans.Where(p => p != null && !p.AnyNew).Select(p => p.Proc));
 
             // Claim windows that are already open first, so a new one never steals them.
-            foreach (int i in Enumerable.Range(0, 3).Where(i => plans[i] != null).OrderBy(i => plans[i].Named != null ? 0 : 1)) { if (cfg.Reuse || plans[i].OnlyOne) wins[i] = FindOpen(plans[i], cfg.Slots[i]); Config.Note($"tile {i} {cfg.Slots[i].Kind}: {(wins[i] != IntPtr.Zero ? "using what is open" : "opening new")}"); }
+            foreach (int i in on.Where(i => plans[i] != null).OrderBy(i => plans[i].Named != null ? 0 : 1)) { if (cfg.Reuse || plans[i].OnlyOne) wins[i] = FindOpen(plans[i], cfg.Slots[i]); Config.Note($"tile {i} {cfg.Slots[i].Kind}: {(wins[i] != IntPtr.Zero ? "using what is open" : "opening new")}"); }
 
-            Task.WaitAll(Enumerable.Range(0, 3).Select(i => Task.Factory.StartNew(() => {
+            Task.WaitAll(on.Select(i => Task.Factory.StartNew(() => {
                 bool ok = false;
                 try {
                     if (wins[i] == IntPtr.Zero && plans[i] != null) wins[i] = OpenNew(plans[i]);
@@ -51,20 +54,24 @@ namespace OneTap {
             // refuse to go below a minimum size. Check again and shift the split if needed.
             Thread.Sleep(350);
             for (int pass = 0; pass < 2; pass++) {
-                for (int i = 0; i < 3; i++) if (Alive(wins[i]) && !Native.Visible(wins[i]).Near(rects[i])) Place(wins[i], rects[i], 3);
+                foreach (int i in on) if (Alive(wins[i]) && !Native.Visible(wins[i]).Near(rects[i])) Place(wins[i], rects[i], 3);
                 var v = wins.Select((w, i) => Alive(w) ? Native.Visible(w) : rects[i]).ToArray();
-                int nx = sx, ny = sy;
-                int right = Math.Max(v[1].W, v[2].W);
-                if (right > area.R - sx + 2) nx = area.R - right; else if (v[0].W > sx - area.L + 2) nx = area.L + v[0].W;
-                if (v[2].H > area.B - sy + 2) ny = area.B - v[2].H; else if (v[1].H > sy - area.T + 2) ny = area.T + v[1].H;
+                bool Big(int i, bool wide) => on.Contains(i) && (wide ? v[i].W > rects[i].W + 2 : v[i].H > rects[i].H + 2);
+                int nx = sx, nl = sl, nr = sr;
+                if (n > 1) {
+                    if (Big(1, true) || Big(2, true)) nx = area.R - Math.Max(on.Contains(1) ? v[1].W : 0, on.Contains(2) ? v[2].W : 0);
+                    else if (Big(0, true) || Big(3, true)) nx = area.L + Math.Max(on.Contains(0) ? v[0].W : 0, on.Contains(3) ? v[3].W : 0);
+                }
+                if (n > 2) { if (Big(2, false)) nr = area.B - v[2].H; else if (Big(1, false)) nr = area.T + v[1].H; }
+                if (n > 3) { if (Big(3, false)) nl = area.B - v[3].H; else if (Big(0, false)) nl = area.T + v[0].H; }
                 nx = Clamp(nx, area.L + area.W / 4, area.R - area.W / 4);
-                ny = Clamp(ny, area.T + area.H / 4, area.B - area.H / 4);
-                if (nx == sx && ny == sy) break;
-                sx = nx; sy = ny; rects = Layout(area, sx, sy);
+                nl = Clamp(nl, area.T + area.H / 4, area.B - area.H / 4); nr = Clamp(nr, area.T + area.H / 4, area.B - area.H / 4);
+                if (nx == sx && nl == sl && nr == sr) break;
+                sx = nx; sl = nl; sr = nr; rects = Layout(n, area, sx, sl, sr);
             }
 
             var failed = new List<int>();
-            for (int i = 0; i < 3; i++) {
+            foreach (int i in on) {
                 if (Alive(wins[i])) cfg.Slots[i].LastWindow = wins[i].ToInt64();
                 else failed.Add(i);
             }

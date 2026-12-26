@@ -14,11 +14,11 @@ namespace OneTap {
         [DllImport("user32")] static extern short GetAsyncKeyState(int vk);
         [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandleW(string n);
 
-        static Proc keep; static IntPtr hook; static bool down; static Action act;
+        static Proc keep; static IntPtr hook; static bool down, escDown; static Action act, esc;
         static bool Held(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
 
-        public static void Start(Action pageUp) {
-            act = pageUp; keep = Hear;
+        public static void Start(Action pageUp, Action escape) {
+            act = pageUp; esc = escape; keep = Hear;
             var t = new Thread(() => { // its own thread, so typing never waits for the app
                 Hook();
                 // The newest listener hears keys first. Renewing keeps Sunday ahead of programs started later.
@@ -36,6 +36,12 @@ namespace OneTap {
         }
 
         static IntPtr Hear(int code, IntPtr msg, ref Info i) {
+            // Esc is only taken while a screenshot is open, wherever the keyboard happens to be.
+            if (code == 0 && i.vk == 0x1B && (Shot.Active || escDown)) {
+                bool press = (int)msg == 0x100 || (int)msg == 0x104;
+                if (press && !escDown) { escDown = true; esc(); } else if (!press) escDown = false;
+                return (IntPtr)1;
+            }
             if (code == 0 && i.vk == 0x21) {
                 bool press = (int)msg == 0x100 || (int)msg == 0x104;
                 if (press && !down) {

@@ -35,18 +35,16 @@ State 'before'; Shot '1-before'
 Start-Process $exe; Start-Sleep 7; Shot '2-app'
 [U]::keybd_event(0x11,0,0,[UIntPtr]::Zero); [U]::keybd_event(0x12,0,0,[UIntPtr]::Zero); Key 0x31; [U]::keybd_event(0x12,0,2,[UIntPtr]::Zero); [U]::keybd_event(0x11,0,2,[UIntPtr]::Zero)
 Start-Sleep 16; State 'use what is open'; Shot '3-reuse'
-Start-Process $exe '--go'; Start-Sleep 10; State 'second tap: nothing new should open'; Shot '4-again'
-
-# Another program grabs Page Up after Sunday started
-$rival = Start-Process powershell -PassThru -WindowStyle Hidden "-Command Add-Type -AssemblyName System.Windows.Forms; Add-Type 'using System;using System.Runtime.InteropServices;public class H{[DllImport(""user32"")]public static extern bool RegisterHotKey(IntPtr h,int i,uint m,uint v);}'; [H]::RegisterHotKey([IntPtr]::Zero,1,0,0x21); [Windows.Forms.Application]::Run()"
-Start-Sleep 5; [U]::SetCursorPos(300,300) | Out-Null
-Key 0x21; Start-Sleep 2; Shot '5-pageup'; Key 0x21; Start-Sleep 3; Shot '6-taken'
-"screenshots: $((Get-ChildItem ([Environment]::GetFolderPath('MyPictures')+'\Screenshots') -ErrorAction SilentlyContinue).Count)"; "clipboard picture: $([Windows.Forms.Clipboard]::ContainsImage())"
-Stop-Process $rival.Id
-
-# Always open new
-Get-Process OneTap | Stop-Process; Start-Sleep 1
-(Get-Content $dir\settings.txt) -replace 'reuse=1','reuse=0' | Set-Content $dir\settings.txt
-Start-Process $exe '--go'; Start-Sleep 16; State 'always new'; Shot '7-new'
+foreach ($n in 1,2,4) {
+  Get-Process OneTap | Stop-Process; Start-Sleep 1
+  @('tray=1','reuse=1',"count=$n","slot0=web`t0`thttps://appbamboo.co/","slot1=notepad`t0`t","slot2=app`t0`t$env:WINDIR\System32\charmap.exe","slot3=file`t0`t$HOME\Desktop\List.txt") | Set-Content $dir\settings.txt
+  Set-Content "$HOME\Desktop\List.txt" 'milk'; Start-Process $exe '--go'; Start-Sleep 12; State "$n apps"; Shot "L$n"
+}
+Start-Process notepad; Start-Sleep 2
+Key 0x21; Start-Sleep 2; "screenshot open: $([U]::List() -match 'Screenshot')"; Shot 'E1'
+Key 0x1B; Start-Sleep 2; "after Esc, still open: $([U]::List() -match 'Screenshot')"; Shot 'E2'
+"files (should be 0): $((Get-ChildItem ([Environment]::GetFolderPath('MyPictures')+'\Screenshots') -ErrorAction SilentlyContinue).Count)"
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }
+Get-Process OneTap | Stop-Process; Start-Sleep 1; Get-Process chrome,msedge,notepad,charmap -ErrorAction SilentlyContinue | Stop-Process
+Start-Process $exe; Start-Sleep 6; Shot 'A4'
 Stop-Transcript | Out-Null
