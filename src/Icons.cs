@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -38,6 +39,7 @@ namespace OneTap {
                     Keep("notepad", () => Path(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "notepad.exe")) ?? Start("Notepad"));
                     Keep("spotify", () => Path(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Spotify\Spotify.exe")) ?? Start("Spotify", "Spotify Music"));
                     foreach (var s in more) if (s.Kind == "app") Keep(s.Arg, () => Path(s.Arg));
+                    lock (kept) if (more.Length > 1) Config.Note("logos found: " + string.Join(", ", new[] { "claudeapp", "browser", "chrome", "notepad", "spotify" }.Where(kept.ContainsKey)));
                 } catch (Exception e) { Config.Log(e); }
                 done.TrySetResult(true);
             }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start(); return done.Task;

@@ -43,13 +43,13 @@ $srv = Start-Process python -PassThru -WindowStyle Hidden -RedirectStandardError
 Start-Process $chrome '--no-first-run --no-default-browser-check --disable-search-engine-choice-screen --autoplay-policy=no-user-gesture-required --window-position=200,20 --window-size=800,600 --new-window http://127.0.0.1:8123/song.html'; Start-Sleep 12; Set-Content $dir\settings.txt 'tray=1'; 1..1 | % { Get-Process OneTap -ErrorAction SilentlyContinue | Stop-Process; Start-Sleep 1; Start-Process $exe '--tray'; Start-Sleep 7; "start ${_}: running $((Get-Process OneTap -ErrorAction SilentlyContinue).Count), problem $(Test-Path $dir\last-problem.txt)" }; Shot 'M1'
 
 Get-Process OneTap | Stop-Process; $ProgressPreference='SilentlyContinue'
-try { Invoke-WebRequest 'https://download.scdn.co/SpotifyFullSetupX64.exe' -OutFile sp.exe -UseBasicParsing; "installer $((Get-Item sp.exe).Length)"; & 7z x sp.exe "-o$env:APPDATA\Spotify" -y | Out-Null; "spotify $(Test-Path $env:APPDATA\Spotify\Spotify.exe)" } catch { "spotify: $_" }
-try { winget install --id Anthropic.Claude -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Select-Object -Last 3 } catch { "claude: $_" }
+try { Invoke-WebRequest 'https://download.scdn.co/SpotifyFullSetupX64.exe' -OutFile sp.exe -UseBasicParsing; Start-Process .\sp.exe -ArgumentList '/extract',"`"$env:APPDATA\Spotify`"" -Wait; "spotify $(Test-Path $env:APPDATA\Spotify\Spotify.exe)" } catch { "spotify: $_" }
+try { Invoke-WebRequest 'https://claude.ai/api/desktop/win32/x64/msix/latest/redirect' -OutFile claude.msix -UseBasicParsing; "msix $((Get-Item claude.msix).Length)"; Add-AppxPackage claude.msix; "claude package $((Get-AppxPackage *Claude*).PackageFullName)" } catch { "claude: $_" }
 Start-Sleep 5; Get-Process claude -ErrorAction SilentlyContinue | Stop-Process -Force; "claude exe $(Test-Path $env:LOCALAPPDATA\AnthropicClaude\claude.exe)"; Get-StartApps | Where-Object { $_.Name -match 'Claude|Spotify|Chrome|Notepad' } | % { "$($_.Name) = $($_.AppID)" }
 Set-Content "$dir\todo.txt" 'hi'
 $set = @('tray=1','reuse=1','music=0','at=0','setup=Work','count=4','split=0.5|0.5|0.5',"slot0=claudeapp`t0`t","slot1=app`t0`t$chrome","slot2=file`t0`t$dir\todo.txt","slot3=app`t0`t$env:WINDIR\System32\mspaint.exe")
 if (!(Test-Path "$env:WINDIR\System32\mspaint.exe")) { $set[-1] = "slot3=app`t0`t$env:WINDIR\regedit.exe" }
-$set | Set-Content $dir\settings.txt; Start-Process $exe; Start-Sleep 7
+$set | Set-Content $dir\settings.txt; Start-Process $exe; Start-Sleep 7; Get-Content $dir\last-run.txt
 $w=$A::RootElement.FindFirst($T::Children,(New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Sunday'))); $r=$w.Current.BoundingRectangle
 $n=0; foreach ($p in @(@(.36,.28),@(.64,.28),@(.64,.5),@(.36,.5))) { $n++; Mouse ($r.X+$r.Width*$p[0]) ($r.Y+$r.Height*$p[1]); Down; Up; Mouse 1015 700; Start-Sleep 1; Shot "K$n"; Key 0x1B; Start-Sleep 1 }
 Mouse ($r.X+$r.Width*.36) ($r.Y+$r.Height*.28); Down; Up; Start-Sleep 1; Tap 'Sunday' 'Spotify'; Start-Sleep 1; Get-Content $dir\settings.txt | Select-String 'slot0' 
