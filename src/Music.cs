@@ -161,6 +161,7 @@ namespace OneTap {
 
         /// A film or a game on the whole of this screen: the bar steps aside.
         bool Covered() {
+            if (Draw.Active || Shot.Active) return true; // never over the drawing window's own buttons
             var f = GetForegroundWindow(); if (f == IntPtr.Zero || f == hwnd) return false; Native.GetWindowRect(f, out var r); Native.GetWindowRect(hwnd, out var me); string p = Native.ProcOf(f);
             if (p == "explorer" || p == "") return false;
             return Native.Screens().Any(s => r.L <= s.Full.L && r.T <= s.Full.T && r.R >= s.Full.R && r.B >= s.Full.B && !Native.IsZoomed(f) && me.L < s.Full.R && me.R > s.Full.L && me.T < s.Full.B && me.B > s.Full.T);
