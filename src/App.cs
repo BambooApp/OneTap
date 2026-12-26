@@ -84,6 +84,7 @@ namespace OneTap {
             F<Button>("Go").Click += (_, __) => Run(false);
             F<Button>("Back").Click += (_, __) => PutBack();
             HookGrips();
+            System.Windows.Automation.AutomationProperties.SetName(F<Button>("Back"), "Put it back");
             F<Button>("NameClose").Click += (_, __) => CloseNamer(); F<Rectangle>("Shade2").MouseLeftButtonDown += (_, __) => CloseNamer();
             F<Button>("NameOk").Click += (_, __) => NameDone(F<TextBox>("NameBox").Text); F<TextBox>("NameBox").KeyDown += (_, e) => { if (e.Key == Key.Enter) NameDone(F<TextBox>("NameBox").Text); };
             F<Button>("NameDel").Click += (_, __) => DeleteSetup();

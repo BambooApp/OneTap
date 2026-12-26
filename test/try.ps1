@@ -33,6 +33,7 @@ function Box($win,$name) { $w = $A::RootElement.FindFirst($T::Children, (New-Obj
   $e = $w.FindFirst($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,$name))); if (!$e) { "no '$name' in $win" | Out-Host; return $null }; $e.Current.BoundingRectangle }
 function Tap($win,$name) { $r = Box $win $name; if ($r) { Mouse ($r.X+$r.Width/2) ($r.Y+$r.Height/2); Down; Up; Start-Sleep -Milliseconds 700 } }
 function Combo($k) { [U]::keybd_event(0x11,0,0,[UIntPtr]::Zero); [U]::keybd_event(0x12,0,0,[UIntPtr]::Zero); Key $k; [U]::keybd_event(0x12,0,2,[UIntPtr]::Zero); [U]::keybd_event(0x11,0,2,[UIntPtr]::Zero) }
+New-Item -Force 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' | Out-Null; Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' HideFirstRunExperience 1 -Type DWord
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
 
 # windows somewhere on the desktop
@@ -47,12 +48,12 @@ Combo 0x30; Start-Sleep 3; State '3 put back (should match 0, charmap tucked awa
 Start-Process $exe; Start-Sleep 4; Shot 'W1'
 $g = Box 'Sunday' 'Left and right size'; "grip $g"; if ($g) { Drag ($g.X+$g.Width/2) ($g.Y+$g.Height/2) ($g.X-60) ($g.Y+$g.Height/2) }; Start-Sleep 1; Shot 'W2'
 Tap 'Sunday' 'New setup'; Tap 'Sunday' 'Chill'; Shot 'W3'; Get-Content $dir\settings.txt | Select-String 'setup|split|^at'
-Tap 'Sunday' 'Close'; Start-Sleep 1
+Tap 'Sunday' 'Main'; Tap 'Sunday' 'Set up my screen'; Start-Sleep 4; Start-Process $exe; Start-Sleep 2; Shot 'W4'; Tap 'Sunday' 'Put it back'; Start-Sleep 2; State '4 put back by button'; Tap 'Sunday' 'Close'; Start-Sleep 1
 
 # picture, then draw on it
 Key 0x21; Start-Sleep 1; Shot 'P1'; Drag 100 100 800 560; Start-Sleep 3; Shot 'P2'
 Tap 'Screenshot taken' 'Draw on it'; Start-Sleep 2; Shot 'D1'
-Drag 250 420 480 250; Tap 'Draw on your screenshot' 'Circle'; Drag 500 200 700 330; Tap 'Draw on your screenshot' 'Hide'; Drag 220 200 420 240
+Drag 250 420 480 250; Tap 'Draw on your screenshot' 'Circle'; Drag 500 200 700 330; Tap 'Draw on your screenshot' 'Hide'; Drag 260 262 560 312
 Tap 'Draw on your screenshot' 'Text'; Mouse 560 420; Down; Up; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('look here'); Start-Sleep 1; Shot 'D2'
 Tap 'Draw on your screenshot' 'Done, copy it'; Start-Sleep 3; Shot 'D3'; Copy-Item ([Environment]::GetFolderPath('MyPictures')+'\Screenshots\*drawn*.png') $out\drawn.png
 
@@ -66,7 +67,7 @@ Key 0x21; Start-Sleep 1; Mouse 575 80; Down; Up; Start-Sleep 1; Shot 'V1'; Drag 
 1..50 | % { Mouse (200+$_*9) (200+80*[math]::Sin($_/4)); Start-Sleep -Milliseconds 20 }
 Key 0x21; Start-Sleep 4; Shot 'V3'; Get-ChildItem ([Environment]::GetFolderPath('MyVideos')+'\Screen recordings') | % { "$($_.Name) $($_.Length)" }
 Copy-Item ([Environment]::GetFolderPath('MyVideos')+'\Screen recordings\*.mp4') $out\film.mp4
-Tap 'Screenshot taken' 'Send to Bamboo'; Start-Sleep 5; Shot 'B2'
+Tap 'Screenshot taken' 'Send to Bamboo'; Start-Sleep 9; Shot 'B2'
 Get-Content $log | Select-Object -Last 3; if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }
 "still running: $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null
