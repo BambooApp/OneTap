@@ -26,9 +26,9 @@ namespace OneTap {
             void SetPath([MarshalAs(UnmanagedType.LPWStr)] string s);
         }
 
-        public static void Create(string lnk, string exe, string args, string dir, string about) {
+        public static void Create(string lnk, string exe, string args, string dir, string about, string icon) {
             var o = new ShellLink(); var l = (IShellLinkW)o;
-            l.SetPath(exe); l.SetArguments(args); l.SetWorkingDirectory(dir); l.SetDescription(about); l.SetIconLocation(exe, 0);
+            l.SetPath(exe); l.SetArguments(args); l.SetWorkingDirectory(dir); l.SetDescription(about); l.SetIconLocation(icon, 0);
             ((IPersistFile)o).Save(lnk, true);
         }
 

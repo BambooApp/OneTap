@@ -26,25 +26,11 @@ $dir = "$env:LOCALAPPDATA\OneTap"; $log = "$dir\last-run.txt"; New-Item -ItemTyp
 $exe = "$PWD\bin\Release\net48\OneTap.exe"; $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
 "screen: $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds) os: $([Environment]::OSVersion.Version)"
 
-# A browser with Bamboo hidden behind other tabs, and a note that is already open
-Start-Process $chrome '--no-first-run --no-default-browser-check --disable-search-engine-choice-screen --new-window https://example.com https://en.wikipedia.org/wiki/Bamboo https://appbamboo.co'
-Set-Content "$HOME\Desktop\My notes.txt" 'hello'; Start-Process notepad "`"$HOME\Desktop\My notes.txt`""
-Start-Sleep 12
-@('tray=1','reuse=1',"slot0=web`t0`thttps://appbamboo.co/","slot1=notepad`t0`t","slot2=web`t0`thttps://www.wikipedia.org/") | Set-Content $dir\settings.txt
-State 'before'; Shot '1-before'
-Start-Process $exe; Start-Sleep 7; Shot '2-app'
-[U]::keybd_event(0x11,0,0,[UIntPtr]::Zero); [U]::keybd_event(0x12,0,0,[UIntPtr]::Zero); Key 0x31; [U]::keybd_event(0x12,0,2,[UIntPtr]::Zero); [U]::keybd_event(0x11,0,2,[UIntPtr]::Zero)
-Start-Sleep 16; State 'use what is open'; Shot '3-reuse'
-foreach ($n in 1,2,4) {
-  Get-Process OneTap | Stop-Process; Start-Sleep 1
-  @('tray=1','reuse=1',"count=$n","slot0=web`t0`thttps://appbamboo.co/","slot1=notepad`t0`t","slot2=app`t0`t$env:WINDIR\System32\charmap.exe","slot3=file`t0`t$HOME\Desktop\List.txt") | Set-Content $dir\settings.txt
-  Set-Content "$HOME\Desktop\List.txt" 'milk'; Start-Process $exe '--go'; Start-Sleep 12; State "$n apps"; Shot "L$n"
-}
-Start-Process notepad; Start-Sleep 2
-Key 0x21; Start-Sleep 2; "screenshot open: $([U]::List() -match 'Screenshot')"; Shot 'E1'
-Key 0x1B; Start-Sleep 2; "after Esc, still open: $([U]::List() -match 'Screenshot')"; Shot 'E2'
-"files (should be 0): $((Get-ChildItem ([Environment]::GetFolderPath('MyPictures')+'\Screenshots') -ErrorAction SilentlyContinue).Count)"
-if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }
-Get-Process OneTap | Stop-Process; Start-Sleep 1; Get-Process chrome,msedge,notepad,charmap -ErrorAction SilentlyContinue | Stop-Process
-Start-Process $exe; Start-Sleep 6; Shot 'A4'
+# An older Sunday with its desktop icon, then the new one takes over
+Copy-Item versions\OneTap-1.5.0.exe $dir\OneTap.exe
+$sh = New-Object -ComObject WScript.Shell; $l = $sh.CreateShortcut("$HOME\Desktop\Set up my screen.lnk"); $l.TargetPath = "$dir\OneTap.exe"; $l.Arguments = '--go'; $l.IconLocation = "$dir\OneTap.exe,0"; $l.Save()
+Start-Sleep 5; Shot 'I1'
+Start-Process $exe; Start-Sleep 9; $n = $sh.CreateShortcut("$HOME\Desktop\Set up my screen.lnk"); "icon: $($n.IconLocation) args: $($n.Arguments)"
+Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\*.lnk" | % Name; if (Test-Path $dir\last-problem.txt) { Get-Content $dir\last-problem.txt }
+Shot 'I2'
 Stop-Transcript | Out-Null

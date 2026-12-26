@@ -89,13 +89,31 @@ namespace OneTap {
         public static string DesktopIcon => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Set up my screen.lnk");
 
         public static void AddDesktopIcon() {
-            Shortcut.Create(DesktopIcon, Updater.Home, "--go", Dir, "Set up my second monitor");
+            Shortcut.Create(DesktopIcon, Updater.Home, "--go", Dir, "Set up my second monitor", IconFile());
         }
+
+        /// Windows remembers old icons by file name, so each new picture gets a new name.
+        const string IconName = "sunday-1.ico";
+        static string IconFile() {
+            string f = Path.Combine(Dir, IconName);
+            if (!File.Exists(f)) using (var s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("onetap.ico")) using (var o = File.Create(f)) s.CopyTo(o);
+            return f;
+        }
+
+        /// Gives shortcuts made by an earlier version the current icon.
+        public static void RefreshIcons() {
+            if (File.Exists(Path.Combine(Dir, IconName))) return;
+            IconFile();
+            if (File.Exists(DesktopIcon)) AddDesktopIcon();
+            File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Sunday.lnk")); AddStartMenu();
+            SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
+        }
+        [System.Runtime.InteropServices.DllImport("shell32")] static extern void SHChangeNotify(int e, uint f, IntPtr a, IntPtr b);
 
         public static void AddStartMenu() {
             string menu = Environment.GetFolderPath(Environment.SpecialFolder.Programs), f = Path.Combine(menu, "Sunday.lnk");
             File.Delete(Path.Combine(menu, "OneTap.lnk")); // its name before
-            if (!File.Exists(f)) { Directory.CreateDirectory(Path.GetDirectoryName(f)); Shortcut.Create(f, Updater.Home, "", Dir, "Sunday"); }
+            if (!File.Exists(f)) { Directory.CreateDirectory(Path.GetDirectoryName(f)); Shortcut.Create(f, Updater.Home, "", Dir, "Sunday", IconFile()); }
         }
 
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";

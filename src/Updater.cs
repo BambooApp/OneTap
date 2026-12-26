@@ -36,7 +36,7 @@ namespace OneTap {
         /// Opened from Downloads or anywhere else: install if newer, then hand over. True means this copy should close.
         public static bool HandOver(string[] args) {
             if (string.Equals(Me, Home, StringComparison.OrdinalIgnoreCase)) {
-                try { Config.AddStartMenu(); } catch (Exception e) { Config.Log(e); }
+                try { Config.RefreshIcons(); Config.AddStartMenu(); } catch (Exception e) { Config.Log(e); }
                 foreach (var f in Directory.GetFiles(Config.Dir, "OneTap.old.exe*")) Remove(f);
                 return false;
             }
