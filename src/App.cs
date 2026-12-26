@@ -34,6 +34,8 @@ namespace OneTap {
                 try { first = one.WaitOne(args.Contains("--updated") ? 10000 : 0); } catch (AbandonedMutexException) { first = true; }
                 if (!first) { Native.AllowSetForegroundWindow(-1); (go ? sGo : sShow).Set(); return 0; } // already running: just tell it
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                // From the very first moment, waiting code comes back to this thread, where the windows live.
+                SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(app.Dispatcher));
                 app.DispatcherUnhandledException += (_, e) => { Config.Log(e.Exception); e.Handled = true; }; // one fault never takes the app down
                 var ui = new UI(app);
                 foreach (var p in new[] { Tuple.Create(sGo, (Action)ui.RunQuiet), Tuple.Create(sShow, (Action)ui.Show) })

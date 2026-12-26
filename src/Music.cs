@@ -46,7 +46,7 @@ namespace OneTap {
             tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) }; tick.Tick += (_, __) => Update(); 
         }
 
-        public void Start() { tick.Start(); Update(); }
+        public void Start() => tick.Start(); // the first look comes once the app is up
         public void Stop() { tick.Stop(); Hide(); }
         void Hide() { if (w.IsVisible) w.Hide(); }
 
