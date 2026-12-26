@@ -28,7 +28,7 @@
   </Window.Resources>
   <Grid Margin="24">
     <Border CornerRadius="34" Background="#0B0B0C" BorderBrush="#2A2A2F" BorderThickness="1"><Border.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="5" Direction="270" Opacity="0.55" Color="Black"/></Border.Effect></Border>
-    <Grid Margin="22,16,22,20">
+    <Grid Margin="24">
       <Grid.RowDefinitions><RowDefinition Height="46"/><RowDefinition Height="*"/><RowDefinition Height="62"/></Grid.RowDefinitions>
       <Grid x:Name="Bar" Background="Transparent">
         <TextBlock x:Name="Tip" Text="Drag to draw an arrow" FontSize="20" FontWeight="ExtraBold" Margin="8,0,0,8" VerticalAlignment="Center"/>

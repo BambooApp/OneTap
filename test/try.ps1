@@ -48,5 +48,9 @@ function Bar { $q = $A::RootElement.FindFirst($T::Children, (New-Object System.W
 Combo 0x4D; Start-Sleep 1; "key $(Bar)"; Combo 0x4D; Start-Sleep 1; "key again $(Bar)"
 $r = Box 'Music' 'Pause'; Drag ($r.X-120) ($r.Y+20) 1010 120; Start-Sleep 1; "right side $(Bar)"; Combo 0x4D; Start-Sleep 1; "small $(Bar)"; Shot 'N5'
 Get-Process OneTap | Stop-Process; Start-Sleep 1; Start-Process $exe '--tray'; Start-Sleep 7; "after restart $(Bar)"; Combo 0x4D; Start-Sleep 1; "open $(Bar)"
+[Windows.Forms.Clipboard]::SetImage([Drawing.Image]::FromFile("$PWD\icon.png")); Start-Sleep 1; Combo 0x42; Start-Sleep 2; Shot 'A1'; Tap 'Ask Bamboo' 'Add the picture you copied'; [Windows.Forms.SendKeys]::SendWait('What is a good pasta for tonight, with things I can buy near me and cook in under twenty minutes?'); Start-Sleep 1; Shot 'A2'; Key 0x1B; Start-Sleep 1
+Set-Clipboard 'the last thing'; Start-Sleep 1; Combo 0x42; Start-Sleep 2; Shot 'A3'; Key 0x1B; Start-Sleep 1; Combo 0x56; Start-Sleep 2; Shot 'A4'; Key 0x1B; Start-Sleep 1
+Key 0x21; Start-Sleep 1; Drag 100 100 600 460; Start-Sleep 3; Shot 'A5'; $w = $A::RootElement.FindAll($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Draw on it'))); if ($w.Count) { $r=$w[0].Current.BoundingRectangle; Mouse ($r.X+$r.Width/2) ($r.Y+$r.Height/2); Down; Up; Start-Sleep 2; Shot 'A6'; Key 0x1B; Start-Sleep 1 }
+Key 0x21; Start-Sleep 1; Mouse 575 80; Down; Up; Start-Sleep 1; Drag 101 121 760 500; Start-Sleep 3; Shot 'A7'; Key 0x21; Start-Sleep 3
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; "running $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null

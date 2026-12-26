@@ -40,7 +40,7 @@ namespace OneTap {
             using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("music.xaml")) w = (Window)XamlReader.Load(s);
             Look.Apply(w); hwnd = new WindowInteropHelper(w).EnsureHandle(); SetWindowLongW(hwnd, -20, GetWindowLongW(hwnd, -20) | 0x08000080); // never takes the keyboard, not in Alt+Tab
             box = (StackPanel)w.FindName("Rows"); hide = (Button)w.FindName("Off"); big = (FrameworkElement)w.FindName("Big"); small = (FrameworkElement)w.FindName("Small");
-            hide.Click += (_, __) => Fold(true); Movable(small, () => Fold(false)); Shape();
+            hide.Click += (_, __) => Fold(true); Movable(small, () => Fold(false));
             // The X is there only while the mouse is.
             w.MouseEnter += (_, __) => { hide.IsHitTestVisible = true; hide.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(120))); };
             w.MouseLeave += (_, __) => { hide.IsHitTestVisible = false; hide.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(250)) { BeginTime = TimeSpan.FromMilliseconds(350) }); };
@@ -167,7 +167,7 @@ namespace OneTap {
         }
 
         void Appear() {
-            w.Show(); if (!placed) { placed = true; Native.GetWindowRect(hwnd, out var r); var main = Native.Screens()[0].Work; int x = main.L + 4, y = main.B - r.H - 4; var c = cfg.MusicAt.Split(',');
+            w.Show(); if (!placed) { Shape(); w.UpdateLayout(); placed = true; Native.GetWindowRect(hwnd, out var r); var main = Native.Screens()[0].Work; int x = main.L + 4, y = main.B - r.H - 4; var c = cfg.MusicAt.Split(',');
                 if (c.Length == 2 && int.TryParse(c[0], out int cx) && int.TryParse(c[1], out int cy) && Native.Screens().Any(s => cx + r.W / 2 > s.Work.L && cx + r.W / 2 < s.Work.R && cy + r.H / 2 > s.Work.T && cy + r.H / 2 < s.Work.B)) { x = cx; y = cy; }
                 Native.SetWindowPos(hwnd, new IntPtr(-1), x, y, 0, 0, 0x11); Native.GetWindowRect(hwnd, out seat); }
             if (SystemParameters.ClientAreaAnimation) w.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)));
