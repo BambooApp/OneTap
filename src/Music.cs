@@ -39,7 +39,7 @@ namespace OneTap {
             cfg = c; off = turnedOff;
             using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("music.xaml")) w = (Window)XamlReader.Load(s);
             Look.Apply(w); hwnd = new WindowInteropHelper(w).EnsureHandle(); SetWindowLongW(hwnd, -20, GetWindowLongW(hwnd, -20) | 0x08000080); // never takes the keyboard, not in Alt+Tab
-            box = (StackPanel)w.FindName("Rows"); w.SizeChanged += (_, e) => { if (placed && e.PreviousSize.Height > 0) Grown(); };
+            box = (StackPanel)w.FindName("Rows"); w.SizeChanged += (_, e) => { if (placed && e.PreviousSize.Height > 0) w.Dispatcher.BeginInvoke((Action)Grown, DispatcherPriority.ContextIdle); }; // once Windows has the new size
             tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) }; tick.Tick += (_, __) => Update();
         }
 
