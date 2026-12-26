@@ -42,22 +42,10 @@ $n=48000*40; $ms=New-Object IO.MemoryStream; $bw=New-Object IO.BinaryWriter $ms;
 $srv = Start-Process python -PassThru -WindowStyle Hidden -RedirectStandardError "$out\server.log" -ArgumentList '-m','http.server','8123','--bind','127.0.0.1','--directory','test\site'
 Start-Process $chrome '--no-first-run --no-default-browser-check --disable-search-engine-choice-screen --autoplay-policy=no-user-gesture-required --window-position=200,20 --window-size=800,600 --new-window http://127.0.0.1:8123/song.html'; Start-Sleep 12; Set-Content $dir\settings.txt 'tray=1'; 1..1 | % { Get-Process OneTap -ErrorAction SilentlyContinue | Stop-Process; Start-Sleep 1; Start-Process $exe '--tray'; Start-Sleep 7; "start ${_}: running $((Get-Process OneTap -ErrorAction SilentlyContinue).Count), problem $(Test-Path $dir\last-problem.txt)" }; Shot 'M1'
 
-$ok=[char]0x2705; $bad=[char]0x274C; function L { Get-Content $dir\my-list.txt -Encoding UTF8 }
-Combo 0x4E; Start-Sleep 2; Shot 'T1'; [Windows.Forms.SendKeys]::SendWait('Make the chat text bigger{ENTER}'); [Windows.Forms.SendKeys]::SendWait('Add a dark icon{ENTER}'); Start-Sleep 1
-Set-Clipboard "Things to do`r`n- New voice bug on iPhone`r`n- Pinning messages`r`n- Scroll bar in the message box"; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('^v'); Start-Sleep 1; Shot 'T2'; '-- after typing and pasting'; L
-Tap 'My list' 'Send 5 to Bamboo'; Start-Sleep 14; Shot 'T3'; '-- after sending'; L; Get-Content $out\server.log | Select-String 'sent' | % { [uri]::UnescapeDataString("$_") }
-Set-Clipboard "Here is how it went.`r`n`r`n- $ok Make the chat text bigger`r`n- $ok Added the dark icon`r`n- $bad New voice bug on iPhone - blocked until Jan 1`r`n- $ok **Pinning messages**: done`r`n- $bad Message box still shows its scrollbar"; Start-Sleep 2; Shot 'T4'; Tap 'Sunday says' 'Update my list'; Start-Sleep 2; Shot 'T5'; '-- after the answer'; L
-Tap 'My list' 'Yes, same'; Start-Sleep 1; Mouse 900 20; Start-Sleep 1; Shot 'T6'; '-- after yes, same'; L
-Tap 'My list' 'Clear done'; Start-Sleep 1; '-- after clear done'; L; Combo 0x4E; Start-Sleep 1; Remove-Item $dir\my-list.txt; Get-Process OneTap | Stop-Process; Start-Sleep 1; Start-Process $exe '--tray'; Start-Sleep 6
-Set-Clipboard "- $ok Cloud browser opens instantly`r`n- $ok My slow fixes: one last timing check left`r`n- $ok Pinning messages: done`r`n`r`nStill open`r`n- $bad New voice bug: nothing new, iPhone tests are blocked until the GitHub budget resets, which should be Fri Jan 1"; Start-Sleep 2; Shot 'T7'; Tap 'Sunday says' 'Add to my list'; Start-Sleep 2; Mouse 900 20; Start-Sleep 1; Shot 'T8'; '-- his own checklist'; L
-Set-Clipboard "$ok Order confirmed"; Start-Sleep 2; Shot 'T9'
-function There { [bool]$A::RootElement.FindFirst($T::Children, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'My list'))) }
-function Out { Mouse 900 500; Down; Up; Start-Sleep 1 }
-"open $(There)"; Out; "after a click outside $(There)"
-Combo 0x4E; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('half a thought'); Start-Sleep 1; Out; "closed $(-not (There))"; Combo 0x4E; Start-Sleep 1; Shot 'U1'
-$w=$A::RootElement.FindFirst($T::Children, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'My list'))); $r=$w.FindFirst($T::Descendants,(New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Cloud browser opens instantly'))).Current.BoundingRectangle; Mouse ($r.X+20) ($r.Y+8); Down; Up; Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait(' now'); Start-Sleep 1; Out; "closed $(-not (There))"; '-- changed, then clicked outside'; L
-Combo 0x4E; Start-Sleep 1; "open $(There)"; Combo 0x4E; Start-Sleep 1; "key closes it $(-not (There))"
-$was = (L) -join '|'; Get-Process OneTap | Stop-Process -Force; Start-Sleep 2; Start-Process $exe '--tray'; Start-Sleep 7; Combo 0x4E; Start-Sleep 2; Shot 'R1'; [Windows.Forms.SendKeys]::SendWait('added after restart{ENTER}'); Start-Sleep 1; $now = (L) -join '|'; "kept all $($now.StartsWith($was))"; '-- after restart'; L; Combo 0x4E; Start-Sleep 1
-Start-Process $exe; Start-Sleep 3; Shot 'D1'
+$set = @('tray=1','reuse=1','music=0','at=0','setup=Work','count=2','split=0.5|0.5|0.5',"slot0=notepad`t0`t","slot1=web`t0`thttp://127.0.0.1:8123/song.html")
+Get-Process OneTap | Stop-Process; Start-Sleep 1; $set | Set-Content $dir\settings.txt; Start-Process $exe; Start-Sleep 6
+$w=$A::RootElement.FindFirst($T::Children,(New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Sunday'))); $r=$w.Current.BoundingRectangle; Mouse ($r.X+$r.Width*.36) ($r.Y+$r.Height*.3); Down; Up; Start-Sleep 1; Shot 'P1'; Tap 'Sunday' 'Chrome'; Start-Sleep 1; Shot 'P2'; Get-Content $dir\settings.txt | Select-String 'slot0'
+Tap 'Sunday' 'Set up my screen'; Start-Sleep 14; Shot 'P3'; State 'chrome opens beside the song tab'
+Tap 'Sunday' 'Set up my screen'; Combo 0x31; Start-Sleep 9; Shot 'P4'; State 'again: both reused'
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; "running $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null

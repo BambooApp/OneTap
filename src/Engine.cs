@@ -41,7 +41,7 @@ namespace OneTap {
             otherProcs = new HashSet<string>(plans.Where(p => p != null && !p.AnyNew).Select(p => p.Proc));
 
             // Claim windows that are already open first, so a new one never steals them.
-            foreach (int i in on.Where(i => plans[i] != null).OrderBy(i => plans[i].Named != null ? 0 : 1)) { if (cfg.Reuse || plans[i].OnlyOne) wins[i] = FindOpen(plans[i], cfg.Slots[i]); Config.Note($"tile {i} {cfg.Slots[i].Kind}: {(wins[i] != IntPtr.Zero ? "using what is open" : "opening new")}"); }
+            foreach (int i in on.Where(i => plans[i] != null).OrderBy(i => plans[i].Named != null ? 0 : plans[i].Proc == "chrome" && plans[i].Host == null ? 2 : 1)) { if (cfg.Reuse || plans[i].OnlyOne) wins[i] = FindOpen(plans[i], cfg.Slots[i]); Config.Note($"tile {i} {cfg.Slots[i].Kind}: {(wins[i] != IntPtr.Zero ? "using what is open" : "opening new")}"); }
 
             Task.WaitAll(on.Select(i => Task.Factory.StartNew(() => {
                 bool ok = false;
@@ -167,6 +167,7 @@ namespace OneTap {
                     return Browser(s.Arg, h => h.ToInt64() == s.LastWindow && Native.Title(h).IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0);
                 }
                 case "notepad": return new Plan { Proc = "notepad", File = "notepad.exe", Shell = true, Reuse = any };
+                case "chrome": return new Plan { Proc = "chrome", File = AppPath("chrome.exe") ?? throw new FileNotFoundException("Chrome is not installed"), Args = "--new-window", Reuse = any };
                 case "onenote": return new Plan { Proc = "onenote", File = AppPath("onenote.exe") ?? "onenote:", Shell = true, Reuse = any };
                 case "spotify": {
                     foreach (var exe in new[] { Path.Combine(roaming, @"Spotify\Spotify.exe"), Path.Combine(local, @"Microsoft\WindowsApps\Spotify.exe") })

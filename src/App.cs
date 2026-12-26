@@ -492,7 +492,7 @@ namespace OneTap {
                 b.Click += (_, __) => { if (kind == "app") PickApp(); else Use(kind, ""); };
                 g.Children.Add(b);
             }
-            Add("claude", "Claude in browser"); Add("claudeapp", "Claude app"); Add("notepad", "Notepad"); Add("onenote", "OneNote"); Add("spotify", "Spotify"); Add("app", "Another app\u2026");
+            Add("claude", "Claude in browser"); Add("claudeapp", "Claude app"); Add("notepad", "Notepad"); Add("chrome", "Chrome"); Add("spotify", "Spotify"); Add("app", "Another app\u2026");
             F<TextBox>("Url").Text = cfg.Slots[i].Kind == "web" ? cfg.Slots[i].Arg : "";
             var p = F<Grid>("Picker"); p.Visibility = Visibility.Visible;
             if (Motion) {

@@ -4,7 +4,7 @@ using System.IO;
 using Microsoft.Win32;
 
 namespace OneTap {
-    /// Kinds: claude, claudeapp, web, notepad, onenote, spotify, app, file
+    /// Kinds: claude, claudeapp, web, notepad, chrome, onenote (no longer offered), spotify, app, file
     public class Slot {
         public string Kind, Arg = "";
         public long LastWindow;
@@ -15,6 +15,7 @@ namespace OneTap {
                     case "none": return "Empty";
                     case "claudeapp": return "Claude app";
                     case "notepad": return "Notepad";
+                    case "chrome": return "Chrome";
                     case "onenote": return "OneNote";
                     case "spotify": return "Spotify";
                     case "web": return Host(Arg);
