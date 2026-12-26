@@ -159,7 +159,7 @@
 
       <StackPanel x:Name="Setups" Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0"/>
       <StackPanel Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center">
-        <Border x:Name="Bezel" BorderBrush="#2B367F" BorderThickness="2" Background="{StaticResource Ink}" CornerRadius="28" Padding="12">
+        <Border x:Name="Bezel" HorizontalAlignment="Center" BorderBrush="#2B367F" BorderThickness="2" Background="{StaticResource Ink}" CornerRadius="28" Padding="12">
           <Grid x:Name="Stage" ClipToBounds="True">
             <Rectangle x:Name="D0" Margin="3" RadiusX="16" RadiusY="16" Stroke="#4A56B8" StrokeThickness="2" StrokeDashArray="3 3"/>
             <Rectangle x:Name="D1" Margin="3" RadiusX="16" RadiusY="16" Stroke="#4A56B8" StrokeThickness="2" StrokeDashArray="3 3"/>

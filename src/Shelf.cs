@@ -36,6 +36,7 @@ namespace OneTap {
             home.Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] f) foreach (var x in f.Where(File.Exists)) AddApp(FromFile(x)); };
             F<Button>("EveryClose").Click += (_, __) => CloseEvery(); F<Rectangle>("Shade3").MouseLeftButtonDown += (_, __) => CloseEvery();
             F<TextBox>("Seek").TextChanged += (_, __) => { F<UIElement>("SeekGhost").Visibility = F<TextBox>("Seek").Text == "" ? Visibility.Visible : Visibility.Collapsed; FillEvery(); };
+            F<TextBox>("Seek").KeyDown += (_, e) => { if (e.Key != Key.Enter || F<TextBox>("Seek").Text.Trim() == "") return; e.Handled = true; if (F<WrapPanel>("EveryList").Children.OfType<Button>().FirstOrDefault() is Button b && b.Tag == null) b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); };
             F<Button>("EveryFile").Click += (_, __) => { var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose any file", Filter = "All files|*.*", DereferenceLinks = false, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) }; if (d.ShowDialog(w) == true) Chosen(FromFile(d.FileName)); };
             Shelve(); Icons.Load(cfg.Setups.SelectMany(u => u.Slots).Concat(cfg.Apps).ToArray()).ContinueWith(_ => app.Dispatcher.BeginInvoke((Action)Redraw));
         }
@@ -126,7 +127,7 @@ namespace OneTap {
             var list = F<WrapPanel>("EveryList"); list.Children.Clear(); waiting.Clear(); string q = F<TextBox>("Seek").Text.Trim();
             void Add(Slot s, string name) {
                 var pic = new ContentControl { Tag = s, Content = Logo(s, 48), Focusable = false, HorizontalAlignment = HorizontalAlignment.Center }; string key = Icons.Key(s); if (Icons.Of(key) == null) { if (!waiting.TryGetValue(key, out var l)) waiting[key] = l = new List<ContentControl>(); l.Add(pic); }
-                bool on = target < 0 && cfg.Apps.Any(a => Alike(a, s)); var b = new Button { Style = (Style)w.FindResource("App"), Width = 121, Padding = new Thickness(6, 16, 6, 12), FontSize = 14, ToolTip = name, Tag = on ? "on" : null, Content = new StackPanel { Children = { pic, new TextBlock { Text = name, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 10, 0, 0) } } } };
+                bool on = target < 0 && cfg.Apps.Any(a => Alike(a, s)); var b = new Button { Style = (Style)w.FindResource("App"), Width = 121, Padding = new Thickness(6, 16, 6, 12), FontSize = 14, ToolTip = s.Kind == "web" ? null : name, Tag = on ? "on" : null, Content = new StackPanel { Children = { pic, new TextBlock { Text = name, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 10, 0, 0) } } } };
                 System.Windows.Automation.AutomationProperties.SetName(b, name); b.Click += (_, __) => { if (on) { var a = cfg.Apps.First(z => Alike(z, s)); Remove(a); FillEvery(); } else Chosen(Copy(s)); }; list.Children.Add(b);
             }
             if (Web(q) is Slot site) Add(site, "Add " + site.Label);
