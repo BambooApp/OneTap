@@ -1,0 +1,270 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using WF = System.Windows.Forms;
+
+namespace OneTap {
+    static class Program {
+        [STAThread]
+        static int Main(string[] args) {
+            if (args.Contains("--selftest")) { new UI(new Application(), true); return 77; }
+            if (Updater.HandOver(args)) return 0;
+            bool go = args.Contains("--go"), tray = args.Contains("--tray");
+            bool first;
+            using (var one = new Mutex(false, "OneTap.Running"))
+            using (var sGo = new EventWaitHandle(false, EventResetMode.AutoReset, "OneTap.Go"))
+            using (var sShow = new EventWaitHandle(false, EventResetMode.AutoReset, "OneTap.Show")) {
+                // After an update the old copy needs a moment to close.
+                try { first = one.WaitOne(args.Contains("--updated") ? 10000 : 0); } catch (AbandonedMutexException) { first = true; }
+                if (!first) { (go ? sGo : sShow).Set(); return 0; } // already running: just tell it
+                var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                var ui = new UI(app);
+                foreach (var p in new[] { Tuple.Create(sGo, (Action)ui.RunQuiet), Tuple.Create(sShow, (Action)ui.Show) })
+                    ThreadPool.RegisterWaitForSingleObject(p.Item1, (_, __) => app.Dispatcher.BeginInvoke(p.Item2), null, -1, false);
+                if (go) ui.RunQuiet(); else if (!tray) ui.Show();
+                app.Run();
+                ui.Dispose();
+                one.ReleaseMutex();
+                if (ui.Restart) Updater.Start("--tray --updated");
+                return 0;
+            }
+        }
+    }
+
+    class UI : IDisposable {
+        readonly Application app; readonly Window w; readonly WF.NotifyIcon tray;
+        Config cfg = Config.Load();
+        readonly Button[] tiles; bool busy; int picking; readonly IntPtr hwnd;
+        Version ready; public bool Restart;
+        T F<T>(string n) where T : class => (T)w.FindName(n);
+        static Brush B(string c) => (Brush)new BrushConverter().ConvertFromString(c);
+        static bool Motion => SystemParameters.ClientAreaAnimation;
+
+        public UI(Application a, bool test = false) {
+            app = a;
+            var asm = Assembly.GetExecutingAssembly();
+            using (var s = asm.GetManifestResourceStream("ui.xaml")) w = (Window)XamlReader.Load(s);
+            using (var s = asm.GetManifestResourceStream("onetap.ico")) w.Icon = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            tiles = new[] { F<Button>("T0"), F<Button>("T1"), F<Button>("T2") };
+
+            hwnd = new WindowInteropHelper(w).EnsureHandle();
+            int round = 2; Native.DwmSetWindowAttribute(hwnd, 33, ref round, 4);
+            HwndSource.FromHwnd(hwnd).AddHook(Hook);
+            F<TextBlock>("Ver").Text = Updater.Nice(Updater.Mine);
+            if (test) { Refresh(); return; }
+            if (!Native.RegisterHotKey(hwnd, 1, 0x4003, 0x31)) F<TextBlock>("KeyHint").Visibility = Visibility.Hidden;
+
+            F<Grid>("Bar").MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) w.DragMove(); };
+            F<Button>("Min").Click += (_, __) => w.WindowState = WindowState.Minimized;
+            F<Button>("Close").Click += (_, __) => Hide();
+            w.Closing += (_, e) => { e.Cancel = true; Hide(); };
+            F<Button>("Go").Click += (_, __) => Run(false);
+            for (int i = 0; i < 3; i++) { int n = i; tiles[i].Click += (_, __) => { if (!busy) Pick(n); }; tiles[i].RenderTransform = new TranslateTransform(); }
+
+            var auto = F<CheckBox>("Auto"); auto.IsChecked = Config.StartsWithWindows;
+            auto.Click += (_, __) => Try(() => Config.StartsWithWindows = auto.IsChecked == true);
+            F<Button>("Desk").Click += (_, __) => Try(() => { Config.AddDesktopIcon(); DeskLabel(); Say("Done. Double-click \u201cSet up my screen\u201d on your desktop any time."); });
+            DeskLabel();
+
+            F<Button>("PickClose").Click += (_, __) => ClosePicker();
+            F<Rectangle>("Shade").MouseLeftButtonDown += (_, __) => ClosePicker();
+            w.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && F<Grid>("Picker").IsVisible) { ClosePicker(); e.Handled = true; } };
+            F<Button>("UseUrl").Click += (_, __) => UseUrl();
+            F<TextBox>("Url").KeyDown += (_, e) => { if (e.Key == Key.Enter) UseUrl(); };
+            F<TextBox>("Url").TextChanged += (_, __) => F<TextBlock>("UrlErr").Visibility = Visibility.Collapsed;
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, __) => app.Dispatcher.BeginInvoke((Action)Refresh);
+
+            tray = new WF.NotifyIcon { Text = "OneTap: click to set up your screen", Visible = true };
+            using (var s = asm.GetManifestResourceStream("onetap.ico")) tray.Icon = new System.Drawing.Icon(s, WF.SystemInformation.SmallIconSize);
+            tray.MouseClick += (_, e) => { if (e.Button == WF.MouseButtons.Left) RunQuiet(); };
+            var m = new WF.ContextMenuStrip();
+            m.Items.Add("Set up my screen", null, (_, __) => RunQuiet());
+            m.Items.Add("Open OneTap", null, (_, __) => Show());
+            m.Items.Add("Quit", null, (_, __) => app.Shutdown());
+            tray.ContextMenuStrip = m;
+            Refresh();
+            if (cfg.LastVersion != Updater.Mine.ToString()) { news = cfg.LastVersion != ""; cfg.LastVersion = Updater.Mine.ToString(); cfg.Save(); }
+            KeepUpdated();
+        }
+
+        bool news;
+        async void KeepUpdated() {
+            await Task.Delay(4000); // never slow down the first tap
+            while (ready == null) {
+                ready = await Task.Run(() => Updater.Check());
+                if (ready == null) await Task.Delay(TimeSpan.FromMinutes(20));
+            }
+            if (w.IsVisible && !busy) Say("Version " + Updater.Nice(ready) + " is here. It switches on when you close this window.");
+            SwitchOver();
+        }
+
+        /// Moves to the new version as soon as nobody is looking and nothing is running.
+        void SwitchOver() { if (ready != null && !busy && !w.IsVisible) { Restart = true; app.Shutdown(); } }
+
+        public void Dispose() { tray.Visible = false; tray.Dispose(); Native.UnregisterHotKey(hwnd, 1); }
+        IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) { if (msg == 0x312) { RunQuiet(); handled = true; } return IntPtr.Zero; }
+
+        public void Show() { Refresh(); if (news) { news = false; Say("Updated to version " + Updater.Nice(Updater.Mine) + "."); } w.Show(); if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal; w.Activate(); F<Button>("Go").Focus(); }
+
+        void Hide() {
+            ClosePicker(); w.Hide(); SwitchOver();
+            if (cfg.ToldAboutTray) return;
+            cfg.ToldAboutTray = true; cfg.Save();
+            tray.ShowBalloonTip(6000, "OneTap is still ready", "Click this icon or press Ctrl + Alt + 1. Right-click it to quit.", WF.ToolTipIcon.None);
+        }
+
+        void Say(string s, bool bad = false) { var t = F<TextBlock>("Status"); t.Text = s; t.Foreground = bad ? B("#FFD02E") : B("#D5DAFF"); }
+        void Try(Action a) { try { a(); } catch (Exception e) { Say("Windows didn't allow that: " + e.Message, true); } }
+        void DeskLabel() => F<Button>("Desk").Content = File.Exists(Config.DesktopIcon) ? "The icon is on your desktop" : "Put a one-tap icon on my desktop";
+
+        // ---- picture of the monitor ----
+        void Refresh() {
+            var all = Native.Screens(); var s = cfg.PickScreen(all);
+            var row = F<StackPanel>("Screens"); row.Children.Clear();
+            if (all.Count > 1)
+                for (int i = 0; i < all.Count; i++) {
+                    var sc = all[i];
+                    var r = new RadioButton { Style = (Style)w.FindResource("Pill"), Content = sc.Primary ? "Main screen" : all.Count == 2 ? "Second screen" : "Screen " + (i + 1), IsChecked = sc == s, GroupName = "scr" };
+                    r.Click += (_, __) => { cfg.Screen = sc.Name; cfg.Save(); Refresh(); };
+                    row.Children.Add(r);
+                }
+            double k = Math.Min(520.0 / s.Work.W, 292.0 / s.Work.H);
+            var stage = F<Grid>("Stage"); stage.Width = Math.Round(s.Work.W * k); stage.Height = Math.Round(s.Work.H * k);
+            for (int i = 0; i < 3; i++) Paint(i);
+            if (!busy) Say(all.Count == 1 ? "I only see one screen, so I'll use this one. Plug in the second and I'll switch." : "Tap a tile to change what opens there.");
+        }
+
+        static string Look(string kind) => kind == "notepad" || kind == "onenote" ? "note" : kind == "spotify" ? "music" : kind.StartsWith("claude") ? "chat" : "win";
+        static string Tint(string look) => look == "note" ? "#FFF1C9" : look == "music" ? "#86E3AE" : look == "chat" ? "#FFB595" : "#BFD6FF";
+
+        void Paint(int i) {
+            var s = cfg.Slots[i]; string look = Look(s.Kind);
+            var g = new Grid { Margin = new Thickness(14, 12, 14, 12) };
+            var label = new TextBlock { Text = s.Label, FontSize = i == 0 ? 24 : 19, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Top };
+            g.Children.Add(label);
+            var art = Art(look); art.VerticalAlignment = VerticalAlignment.Bottom; art.HorizontalAlignment = HorizontalAlignment.Left;
+            g.Children.Add(new Viewbox { Child = art, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, MaxHeight = i == 0 ? 150 : 62, Margin = new Thickness(0, 34, 0, 0) });
+            tiles[i].Background = B(Tint(look)); tiles[i].Content = g;
+            System.Windows.Automation.AutomationProperties.SetName(tiles[i], s.Label + ". Change");
+        }
+
+        static FrameworkElement Art(string look) {
+            var c = new Canvas(); const string ink = "#0E1547";
+            void Box(double x, double y, double ww, double h, double r, string fill) {
+                var q = new Rectangle { Width = ww, Height = h, RadiusX = r, RadiusY = r, Fill = B(fill) }; Canvas.SetLeft(q, x); Canvas.SetTop(q, y); c.Children.Add(q);
+            }
+            if (look == "chat") { // a little conversation
+                c.Width = 200; c.Height = 140;
+                Box(70, 0, 130, 36, 16, ink); Box(86, 15, 74, 6, 3, "#FFB595");
+                Box(0, 48, 166, 60, 16, "#FFFFFF"); Box(16, 62, 130, 6, 3, ink); Box(16, 75, 108, 6, 3, ink); Box(16, 88, 62, 6, 3, ink);
+                Box(0, 122, 200, 18, 9, "#FFD6C4");
+            } else if (look == "note") { // written lines and a cursor
+                c.Width = 170; c.Height = 62;
+                Box(0, 2, 150, 7, 3.5, ink); Box(0, 21, 120, 7, 3.5, ink); Box(0, 40, 64, 7, 3.5, ink); Box(72, 33, 4, 22, 2, "#2438E8");
+            } else if (look == "music") { // sound bars
+                c.Width = 170; c.Height = 62; double[] h = { 22, 44, 62, 36, 54, 28, 48, 60, 32, 18, 40, 26 };
+                for (int i = 0; i < h.Length; i++) Box(i * 14, 62 - h[i], 8, h[i], 4, ink);
+            } else {
+                c.Width = 120; c.Height = 76; Box(0, 0, 120, 76, 10, ink); Box(5, 18, 110, 53, 6, "#FFFFFF"); Box(9, 7, 5, 5, 2.5, "#FFFFFF"); Box(18, 7, 5, 5, 2.5, "#FFFFFF");
+            }
+            return c;
+        }
+
+        // ---- the one tap ----
+        public void RunQuiet() => Run(true);
+
+        async void Run(bool quiet) {
+            if (busy) return; busy = true; ClosePicker();
+            var go = F<Button>("Go"); go.Content = "Setting up\u2026";
+            Say("Opening " + cfg.Slots[0].Label + ", " + cfg.Slots[1].Label + " and " + cfg.Slots[2].Label + ".");
+            for (int i = 0; i < 3; i++) Leave(i);
+            var start = DateTime.UtcNow; List<int> bad;
+            try {
+                bad = await Task.Run(() => new Engine(cfg).Run((i, ok) => {
+                    // let the tile finish leaving before it lands again
+                    int wait = Motion ? (int)Math.Max(0, 240 + i * 90 - (DateTime.UtcNow - start).TotalMilliseconds) : 0;
+                    Task.Delay(wait).ContinueWith(_ => app.Dispatcher.BeginInvoke((Action)(() => { if (ok) Land(i); })));
+                }));
+            } catch (Exception e) { bad = new List<int> { 0, 1, 2 }; Config.Log(e); }
+            await Task.Delay(Motion ? 420 : 0);
+            busy = false; go.Content = "Set up my screen";
+            for (int i = 0; i < 3; i++) Land(i);
+            if (bad.Count == 0) Say("All set. Everything is in its place.");
+            else {
+                Say((bad.Count == 3 ? "None of the apps opened. Try once more." : string.Join(" and ", bad.Select(i => cfg.Slots[i].Label)) + " didn't open. Tap the tile to pick something else."), true);
+                if (quiet) { w.Show(); w.Activate(); }
+            }
+            SwitchOver();
+        }
+
+        void Leave(int i) {
+            tiles[i].IsHitTestVisible = false;
+            if (!Motion) { tiles[i].Opacity = 0; return; }
+            var t = (TranslateTransform)tiles[i].RenderTransform; var d = TimeSpan.FromMilliseconds(220); var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+            var p = i == 0 ? TranslateTransform.XProperty : TranslateTransform.YProperty;
+            t.BeginAnimation(p, new DoubleAnimation(i == 0 ? -300 : i == 1 ? -170 : 170, d) { EasingFunction = ease });
+            tiles[i].BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, d));
+        }
+
+        void Land(int i) {
+            if (tiles[i].IsHitTestVisible) return;
+            tiles[i].IsHitTestVisible = true;
+            if (!Motion) { tiles[i].Opacity = 1; return; }
+            var t = (TranslateTransform)tiles[i].RenderTransform; var d = TimeSpan.FromMilliseconds(380);
+            var p = i == 0 ? TranslateTransform.XProperty : TranslateTransform.YProperty;
+            t.BeginAnimation(p, new DoubleAnimation(0, d) { EasingFunction = new BackEase { Amplitude = 0.35, EasingMode = EasingMode.EaseOut } });
+            tiles[i].BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(120)));
+        }
+
+        // ---- choosing what goes in a tile ----
+        void Pick(int i) {
+            picking = i;
+            F<TextBlock>("PickTitle").Text = i == 0 ? "What goes on the left?" : i == 1 ? "What goes top right?" : "What goes bottom right?";
+            var g = F<UniformGrid>("Choices"); g.Children.Clear();
+            void Add(string kind, string text) {
+                var b = new Button { Style = (Style)w.FindResource("Choice"), Content = text, Background = B(Tint(Look(kind))) };
+                b.Click += (_, __) => { if (kind == "app") PickApp(); else Use(kind, ""); };
+                g.Children.Add(b);
+            }
+            Add("claude", "Claude in browser"); Add("claudeapp", "Claude app"); Add("notepad", "Notepad"); Add("onenote", "OneNote"); Add("spotify", "Spotify"); Add("app", "Another app\u2026");
+            F<TextBox>("Url").Text = cfg.Slots[i].Kind == "web" ? cfg.Slots[i].Arg : "";
+            var p = F<Grid>("Picker"); p.Visibility = Visibility.Visible;
+            if (Motion) {
+                var t = new TranslateTransform(); F<Border>("Sheet").RenderTransform = t;
+                t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(40, 0, TimeSpan.FromMilliseconds(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+                p.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)));
+            }
+            ((Button)g.Children[0]).Focus();
+        }
+
+        void ClosePicker() { var p = F<Grid>("Picker"); if (!p.IsVisible) { p.Visibility = Visibility.Collapsed; return; } p.Visibility = Visibility.Collapsed; tiles[picking].Focus(); }
+        void Use(string kind, string arg) { cfg.Slots[picking] = new Slot { Kind = kind, Arg = arg }; cfg.Save(); Paint(picking); ClosePicker(); Say(cfg.Slots[picking].Label + " will open there next time."); }
+
+        void PickApp() {
+            var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose an app", Filter = "Apps|*.exe;*.lnk", DereferenceLinks = false, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms) };
+            if (d.ShowDialog(w) == true) Use("app", d.FileName);
+        }
+
+        void UseUrl() {
+            string t = F<TextBox>("Url").Text.Trim();
+            if (t.Length > 0 && !t.Contains("://")) t = "https://" + t;
+            if (Uri.TryCreate(t, UriKind.Absolute, out var u) && (u.Scheme == "https" || u.Scheme == "http") && u.Host.Contains(".") && !t.Contains("\"") && !t.Contains(" ")) Use("web", u.AbsoluteUri);
+            else { F<TextBlock>("UrlErr").Visibility = Visibility.Visible; F<TextBox>("Url").Focus(); }
+        }
+    }
+}

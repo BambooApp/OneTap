@@ -1,0 +1,200 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Win32;
+
+namespace OneTap {
+    /// Opens the three apps and puts each one in its place.
+    public class Engine {
+        class Plan { public string Proc; public string File, Args = ""; public bool Shell; public Func<IntPtr, bool> Reuse; public bool AnyNew; }
+
+        readonly HashSet<IntPtr> claimed = new HashSet<IntPtr>();
+        readonly ConcurrentDictionary<string, object> locks = new ConcurrentDictionary<string, object>();
+        readonly Config cfg;
+        HashSet<string> otherProcs = new HashSet<string>();
+        public Engine(Config c) { cfg = c; }
+
+        public static RECT[] Layout(RECT a, int x, int y) => new[] {
+            new RECT(a.L, a.T, x, a.B), new RECT(x, a.T, a.R, y), new RECT(x, y, a.R, a.B) };
+
+        /// Runs everything at once. landed(i, ok) fires as each one is done. Returns the slots that failed.
+        public List<int> Run(Action<int, bool> landed) {
+            var area = cfg.PickScreen(Native.Screens()).Work;
+            int sx = area.L + area.W / 2, sy = area.T + area.H / 2;
+            var rects = Layout(area, sx, sy);
+            var wins = new IntPtr[3];
+            var plans = cfg.Slots.Select(MakePlan).ToArray();
+            otherProcs = new HashSet<string>(plans.Where(p => !p.AnyNew).Select(p => p.Proc));
+
+            // Claim windows that are already open first, so a new one never steals them.
+            for (int i = 0; i < 3; i++) wins[i] = FindOpen(plans[i], cfg.Slots[i]);
+
+            Task.WaitAll(Enumerable.Range(0, 3).Select(i => Task.Factory.StartNew(() => {
+                bool ok = false;
+                try {
+                    if (wins[i] == IntPtr.Zero) wins[i] = OpenNew(plans[i]);
+                    ok = wins[i] != IntPtr.Zero && Place(wins[i], rects[i]);
+                } catch (Exception e) { Config.Log(e); }
+                landed(i, ok);
+            }, TaskCreationOptions.LongRunning)).ToArray());
+
+            // Some apps restore their old position just after opening, and some (Spotify)
+            // refuse to go below a minimum size. Check again and shift the split if needed.
+            Thread.Sleep(350);
+            for (int pass = 0; pass < 2; pass++) {
+                for (int i = 0; i < 3; i++) if (Alive(wins[i]) && !Native.Visible(wins[i]).Near(rects[i])) Place(wins[i], rects[i], 3);
+                var v = wins.Select((w, i) => Alive(w) ? Native.Visible(w) : rects[i]).ToArray();
+                int nx = sx, ny = sy;
+                int right = Math.Max(v[1].W, v[2].W);
+                if (right > area.R - sx + 2) nx = area.R - right; else if (v[0].W > sx - area.L + 2) nx = area.L + v[0].W;
+                if (v[2].H > area.B - sy + 2) ny = area.B - v[2].H; else if (v[1].H > sy - area.T + 2) ny = area.T + v[1].H;
+                nx = Clamp(nx, area.L + area.W / 4, area.R - area.W / 4);
+                ny = Clamp(ny, area.T + area.H / 4, area.B - area.H / 4);
+                if (nx == sx && ny == sy) break;
+                sx = nx; sy = ny; rects = Layout(area, sx, sy);
+            }
+
+            var failed = new List<int>();
+            for (int i = 0; i < 3; i++) {
+                if (Alive(wins[i])) cfg.Slots[i].LastWindow = wins[i].ToInt64();
+                else failed.Add(i);
+            }
+            cfg.Save();
+            return failed;
+        }
+
+        static int Clamp(int v, int a, int b) => Math.Max(a, Math.Min(b, v));
+        static bool Alive(IntPtr h) => h != IntPtr.Zero && Native.IsWindow(h);
+
+        // ---- finding and opening ----
+        bool Claim(IntPtr h) { lock (claimed) return claimed.Add(h); }
+        bool Free(IntPtr h) { lock (claimed) return !claimed.Contains(h); }
+
+        IntPtr FindOpen(Plan p, Slot s) {
+            if (p.Reuse == null) return IntPtr.Zero;
+            var last = new IntPtr(s.LastWindow);
+            foreach (var h in Native.AppWindows().OrderBy(h => h == last ? 0 : 1))
+                if (Free(h) && Native.ProcOf(h) == p.Proc && p.Reuse(h) && Claim(h)) return h;
+            return IntPtr.Zero;
+        }
+
+        IntPtr OpenNew(Plan p) {
+            // Two slots using the same program take turns, so each gets its own window.
+            lock (locks.GetOrAdd(p.Proc, _ => new object())) {
+                var before = new HashSet<IntPtr>(Native.AppWindows());
+                Process.Start(new ProcessStartInfo(p.File, p.Args) { UseShellExecute = p.Shell })?.Dispose();
+                var t = Stopwatch.StartNew();
+                while (t.ElapsedMilliseconds < 25000) {
+                    foreach (var h in Native.AppWindows()) {
+                        if (before.Contains(h) || !Free(h)) continue;
+                        string proc = Native.ProcOf(h);
+                        bool mine = proc == p.Proc || (p.AnyNew && t.ElapsedMilliseconds > 2500 && proc != "explorer" && !otherProcs.Contains(proc));
+                        if (mine && Claim(h)) return h;
+                    }
+                    // A program that only ever has one window may just bring the old one back.
+                    if (t.ElapsedMilliseconds > 4000 && p.Reuse != null) {
+                        var h = FindOpen(p, new Slot());
+                        if (h != IntPtr.Zero) return h;
+                    }
+                    Thread.Sleep(40);
+                }
+                return IntPtr.Zero;
+            }
+        }
+
+        static Plan MakePlan(Slot s) {
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            Func<IntPtr, bool> any = _ => true;
+            switch (s.Kind) {
+                case "claude": {
+                    // "Claude" as the page's own name, not just a page that mentions it.
+                    var rx = new Regex(@"(^|[-–—|] )Claude( [-–—|]|$)");
+                    return Browser("https://claude.ai/new", h => rx.IsMatch(Native.Title(h)));
+                }
+                case "claudeapp": {
+                    string exe = Path.Combine(local, @"AnthropicClaude\claude.exe");
+                    if (File.Exists(exe)) return new Plan { Proc = "claude", File = exe, Reuse = any };
+                    if (HasProtocol("claude")) return new Plan { Proc = "claude", File = "claude://", Shell = true, Reuse = any };
+                    goto case "claude";
+                }
+                case "web": {
+                    var parts = Slot.Host(s.Arg).Split('.');
+                    string word = parts.Length > 1 ? parts[parts.Length - 2] : parts[0];
+                    return Browser(s.Arg, h => h.ToInt64() == s.LastWindow && Native.Title(h).IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0);
+                }
+                case "notepad": return new Plan { Proc = "notepad", File = "notepad.exe", Shell = true, Reuse = any };
+                case "onenote": return new Plan { Proc = "onenote", File = AppPath("onenote.exe") ?? "onenote:", Shell = true, Reuse = any };
+                case "spotify": {
+                    foreach (var exe in new[] { Path.Combine(roaming, @"Spotify\Spotify.exe"), Path.Combine(local, @"Microsoft\WindowsApps\Spotify.exe") })
+                        if (File.Exists(exe)) return new Plan { Proc = "spotify", File = exe, Shell = true, Reuse = any };
+                    if (HasProtocol("spotify")) return new Plan { Proc = "spotify", File = "spotify:", Shell = true, Reuse = any };
+                    return Browser("https://open.spotify.com", h => h.ToInt64() == s.LastWindow); // not installed: web player
+                }
+                default: {
+                    string target = s.Arg.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? Shortcut.Target(s.Arg) : s.Arg;
+                    return new Plan { Proc = Path.GetFileNameWithoutExtension(target).ToLowerInvariant(), File = s.Arg, Shell = true, Reuse = any, AnyNew = true };
+                }
+            }
+        }
+
+        static Plan Browser(string url, Func<IntPtr, bool> reuse) {
+            string exe = DefaultBrowser();
+            if (exe == null) return new Plan { Proc = "?", File = url, Shell = true, AnyNew = true }; // let Windows choose
+            string name = Path.GetFileNameWithoutExtension(exe).ToLowerInvariant();
+            bool fox = Regex.IsMatch(name, "firefox|zen|librewolf|waterfox|floorp");
+            return new Plan { Proc = name, File = exe, Args = (fox ? "-new-window " : "--new-window ") + "\"" + url + "\"", Reuse = reuse };
+        }
+
+        static string DefaultBrowser() {
+            try {
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice")) {
+                    if (k?.GetValue("ProgId") is string id)
+                        using (var c = Registry.ClassesRoot.OpenSubKey(id + @"\shell\open\command")) {
+                            var m = Regex.Match(c?.GetValue(null) as string ?? "", "^\\s*(?:\"([^\"]+)\"|(\\S+\\.exe))", RegexOptions.IgnoreCase);
+                            string exe = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
+                            if (File.Exists(exe)) return exe;
+                        }
+                }
+            } catch (System.Security.SecurityException) { }
+            return AppPath("msedge.exe") ?? AppPath("chrome.exe");
+        }
+
+        static string AppPath(string exe) {
+            foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
+                using (var k = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\" + exe))
+                    if (k?.GetValue(null) is string p && File.Exists(p = p.Trim('"'))) return p;
+            return null;
+        }
+
+        static bool HasProtocol(string p) { using (var k = Registry.ClassesRoot.OpenSubKey(p)) return k?.GetValue("URL Protocol") != null; }
+
+        // ---- placing ----
+        static bool Place(IntPtr h, RECT want, int tries = 12) {
+            const uint NoActivate = 0x10, Async = 0x4000, NoMove = 2, NoSize = 1;
+            for (int i = 0; i < tries && Native.IsWindow(h); i++) {
+                if (Native.IsIconic(h) || Native.IsZoomed(h)) { Native.ShowWindowAsync(h, 9); Thread.Sleep(90); if (Native.IsIconic(h) || Native.IsZoomed(h)) continue; }
+                Native.GetWindowRect(h, out var w); var v = Native.Visible(h);
+                int l = want.L - (v.L - w.L), t = want.T - (v.T - w.T), r = want.R + (w.R - v.R), b = want.B + (w.B - v.B);
+                Native.SetWindowPos(h, IntPtr.Zero, l, t, r - l, b - t, NoActivate | Async);
+                Thread.Sleep(60);
+                var now = Native.Visible(h);
+                // Close enough, or the right corner but the app insists on being bigger.
+                if (now.Near(want) || (i >= 4 && Math.Abs(now.L - want.L) <= 2 && Math.Abs(now.T - want.T) <= 2)) break;
+            }
+            if (!Native.IsWindow(h)) return false;
+            // Bring to the front without stealing the keyboard.
+            Native.SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, NoActivate | Async | NoMove | NoSize);
+            Native.SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, NoActivate | Async | NoMove | NoSize);
+            var e = Native.Visible(h);
+            return Math.Abs(e.L - want.L) < 40 && Math.Abs(e.T - want.T) < 40;
+        }
+    }
+}
