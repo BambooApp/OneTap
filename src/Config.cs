@@ -81,7 +81,7 @@ namespace OneTap {
                     else if (k == "musicat") c.MusicAt = v;
                     else if (k == "reuse") c.Reuse = v == "1";
                     else if (k == "tray") c.ToldAboutTray = v == "1";
-                    else if (k == "learned") { var p = v.Split('\t'); if (p.Length == 2) c.Learned[p[0]] = p[1]; }
+                    else if (k == "program") { var p = v.Split('\t'); if (p.Length == 2) c.Learned[p[0]] = p[1]; }
                     else if (k == "apps") { own = true; c.Apps.Clear(); }
                     else if (k == "app") { var p = v.Split(new[] { '\t' }, 2); if (p.Length == 2 && p[0] != "") c.Apps.Add(new Slot { Kind = p[0], Arg = p[1] }); }
                     else if (k.StartsWith("slot")) {
@@ -100,7 +100,7 @@ namespace OneTap {
                 Directory.CreateDirectory(Dir);
                 var l = new List<string> { "tray=" + (ToldAboutTray ? "1" : "0"), "reuse=" + (Reuse ? "1" : "0"), "version=" + LastVersion, "at=" + At, "music=" + (Music ? "1" : "0"), "musicsmall=" + (MusicSmall ? "1" : "0"), "musicat=" + MusicAt };
                 l.Add("apps=" + Apps.Count); foreach (var a in Apps) l.Add("app=" + a.Kind + "\t" + a.Arg);
-                foreach (var p in Learned.Take(200)) l.Add("learned=" + p.Key + "\t" + p.Value);
+                foreach (var p in Learned.Take(200)) l.Add("program=" + p.Key + "\t" + p.Value);
                 foreach (var u in Setups) {
                     l.Add("setup=" + u.Name); l.Add("screen=" + u.Screen); l.Add("count=" + u.Count);
                     l.Add(FormattableString.Invariant($"split={u.X:0.###}|{u.L:0.###}|{u.R:0.###}"));

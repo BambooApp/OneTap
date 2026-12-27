@@ -13,7 +13,7 @@ using Microsoft.Win32;
 namespace OneTap {
     /// Opens the three apps and puts each one in its place.
     public class Engine {
-        class Plan { public string Proc; public string File, Args = ""; public bool Shell; public Func<IntPtr, bool> Reuse; public bool AnyNew, OnlyOne; public Func<IntPtr, bool> Named; public string Host, Key, Also; public Func<string, bool> Likely; public Func<IntPtr, bool> Owns; public string Name; public bool Is(IntPtr h) { string p = Native.ProcOf(h); if (Name != null && Tabs.IsBrowser(h)) return Owns != null && Owns(h) || Native.Title(h).IndexOf(Name, StringComparison.CurrentCultureIgnoreCase) >= 0; /* a site saved as an app lives in the browser: only its own window counts */ return p != "" && (p == Proc || p == Also) || Owns != null && Owns(h); } }
+        class Plan { public string Proc; public string File, Args = ""; public bool Shell; public Func<IntPtr, bool> Reuse; public bool AnyNew, OnlyOne; public Func<IntPtr, bool> Named; public string Host, Key, Also; public Func<string, bool> Likely; public Func<IntPtr, bool> Owns; public string Name, Called, Exe; public bool Is(IntPtr h) { string p = Native.ProcOf(h); if (Name != null && Tabs.IsBrowser(h)) return Owns != null && Owns(h) || Native.Title(h).IndexOf(Name, StringComparison.CurrentCultureIgnoreCase) >= 0; /* a site saved as an app lives in the browser: only its own window counts */ return p != "" && (p == Proc || p == Also) || Owns != null && Owns(h); } }
 
         readonly HashSet<IntPtr> claimed = new HashSet<IntPtr>();
         readonly ConcurrentDictionary<string, object> locks = new ConcurrentDictionary<string, object>();
@@ -46,13 +46,17 @@ namespace OneTap {
             Task.WaitAll(on.Select(i => Task.Factory.StartNew(() => {
                 bool ok = false;
                 try {
-                    if (wins[i] == IntPtr.Zero && plans[i] != null) {
+                  // A window that won't go where it's put was the wrong one. Try the next, then open a fresh one.
+                  for (int go = 0; go < 3 && !ok && plans[i] != null; go++) {
+                    bool found = wins[i] != IntPtr.Zero; if (go > 0) { wins[i] = found ? FindOpen(plans[i], new Slot()) : IntPtr.Zero; if (!found) break; Config.Note($"tile {i}: it wouldn't move, trying another"); }
+                    if (wins[i] == IntPtr.Zero) {
                         bool sp = plans[i].Proc == "spotify"; if (sp && plans[i].File.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) plans[i].Args = Shrink.Args(rects[i]);
                         wins[i] = OpenNew(plans[i]); if (sp && wins[i] != IntPtr.Zero) Shrink.Started(wins[i]);
                     }
-                    if (wins[i] != IntPtr.Zero && plans[i].Key != null && Native.ProcOf(wins[i]) is string pr && pr != "" && pr != plans[i].Proc && pr != "explorer" && pr != "applicationframehost" && !Tabs.IsBrowser(wins[i])) lock (cfg.Learned) cfg.Learned[plans[i].Key] = pr;
+                    if (wins[i] != IntPtr.Zero && plans[i].Key != null && Who.Kin(wins[i], plans[i].Called, plans[i].Exe) && Native.ProcOf(wins[i]) is string pr && pr != "" && pr != plans[i].Proc && pr != "explorer" && pr != "applicationframehost" && !Tabs.IsBrowser(wins[i])) lock (cfg.Learned) cfg.Learned[plans[i].Key] = pr;
                     if (wins[i] != IntPtr.Zero) Undo.Moving(wins[i]);
                     ok = wins[i] != IntPtr.Zero && Place(wins[i], rects[i]);
+                  }
                 } catch (Exception e) { Config.Log(e); }
                 Config.Note($"tile {i}: {(ok ? "in place" : "failed")}");
                 landed(i, ok);
@@ -64,7 +68,8 @@ namespace OneTap {
             for (int pass = 0; pass < 2; pass++) {
                 foreach (int i in on) if (Alive(wins[i]) && !Native.Visible(wins[i]).Near(rects[i])) Place(wins[i], rects[i], 5);
                 var v = wins.Select((w, i) => Alive(w) ? Native.Visible(w) : rects[i]).ToArray();
-                bool Big(int i, bool wide) => on.Contains(i) && (wide ? v[i].W > rects[i].W + 2 : v[i].H > rects[i].H + 2);
+                // Only a window that really stands in its place may ask for room, and never so much that the others are squeezed out.
+                bool Big(int i, bool wide) => on.Contains(i) && Alive(wins[i]) && Good(v[i], rects[i]) && (wide ? v[i].W > rects[i].W + 2 && v[i].W <= area.W * .7 : v[i].H > rects[i].H + 2 && v[i].H <= area.H * .7);
                 foreach (int i in on) if ((Big(i, true) || Big(i, false)) && !TooBig.Contains(i)) { TooBig.Add(i); Config.Note($"tile {i} wants {v[i].W}x{v[i].H}, asked for {rects[i].W}x{rects[i].H}"); }
                 int nx = sx, nl = sl, nr = sr;
                 if (n > 1) {
@@ -83,14 +88,30 @@ namespace OneTap {
 
             var failed = new List<int>();
             foreach (int i in on) {
-                if (Alive(wins[i])) cfg.Slots[i].LastWindow = wins[i].ToInt64();
-                else failed.Add(i);
+                if (Alive(wins[i]) && Good(Native.Visible(wins[i]), rects[i]) && Seen(wins[i], rects[i])) cfg.Slots[i].LastWindow = wins[i].ToInt64();
+                else { failed.Add(i); TooBig.Remove(i); }
             }
+            if (failed.Count > 0) Config.Note("not in place: " + string.Join(", ", failed));
             foreach (int i in on) if (Alive(wins[i])) Undo.Moved(wins[i]);
             Undo.Save(); cfg.Save();
             return failed;
         }
 
+        [System.Runtime.InteropServices.DllImport("user32")] static extern IntPtr WindowFromPoint(System.Drawing.Point p);
+        [System.Runtime.InteropServices.DllImport("user32")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+        /// "All set" is only said about what is really on the screen: big enough for its place, and in front there.
+        static bool Seen(IntPtr h, RECT r) {
+            var v = Native.Visible(h); if (Native.IsIconic(h) || !Native.IsWindowVisible(h) || Native.Resizable(h) && (v.W < r.W * .6 || v.H < r.H * .6)) return false;
+            for (int go = 0; go < 6; go++) {
+                int mine = 0, other = 0; foreach (var (x, y) in new[] { (.5, .5), (.2, .3), (.8, .3), (.2, .75), (.8, .75) }) {
+                    var top = GetAncestor(WindowFromPoint(new System.Drawing.Point(v.L + (int)(Math.Min(v.W, r.W) * x), v.T + (int)(Math.Min(v.H, r.H) * y))), 2);
+                    if (top == h || top == IntPtr.Zero || GetAncestor(top, 3) == h || Native.ProcOf(top) == Native.ProcOf(h)) mine++; else if (!Native.ProcOf(top).StartsWith("onetap") && !Native.OnTop(top)) other++; }
+                if (other == 0 || mine > other) return true;
+                Native.SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x4013); Native.SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x4013); Thread.Sleep(120);
+            }
+            return false;
+        }
+        static bool Good(RECT is_, RECT want) => Math.Abs(is_.L - want.L) < 40 && Math.Abs(is_.T - want.T) < 40;
         static int Clamp(int v, int a, int b) => Math.Max(a, Math.Min(b, v));
         static bool Alive(IntPtr h) => h != IntPtr.Zero && Native.IsWindow(h);
 
@@ -114,7 +135,7 @@ namespace OneTap {
             if (p.Named != null) return Native.AppWindows().FirstOrDefault(h => Free(h) && p.Named(h) && Claim(h));
             if (p.Reuse == null) return IntPtr.Zero;
             var last = new IntPtr(s.LastWindow);
-            foreach (var h in Native.AppWindows().OrderBy(h => h == last ? 0 : 1))
+            foreach (var h in Native.AppWindows().OrderBy(h => h == last ? 0 : Native.Resizable(h) ? 1 : 2))
                 if (Free(h) && p.Is(h) && p.Reuse(h) && Claim(h)) return h;
             return IntPtr.Zero;
         }
@@ -132,7 +153,7 @@ namespace OneTap {
                         if (p.Named != null && t.ElapsedMilliseconds < 3000) break; // give the name a chance to show
                         if (before.Contains(h) || !Free(h)) continue;
                         string proc = Native.ProcOf(h);
-                        bool mine = p.Is(h) || (p.AnyNew && t.ElapsedMilliseconds > 2500 && proc != "explorer" && !otherProcs.Contains(proc));
+                        bool mine = p.Is(h) || (p.AnyNew && t.ElapsedMilliseconds > 1500 && proc != "explorer" && !otherProcs.Contains(proc) && (p.Called == null || Who.Kin(h, p.Called, p.Exe) || Native.Resizable(h) && t.ElapsedMilliseconds > (p.Proc == "?" ? 5000 : 12000)));
                         if (mine && Claim(h)) return h;
                     }
                     // A program that only ever has one window may just bring the old one back.
@@ -178,7 +199,7 @@ namespace OneTap {
                 }
                 case "start": { // an app from the Start list: its id, its program, its name
                     var p = s.Arg.Split('|'); string id = p[0], proc = p.Length > 1 && p[1] != "" ? p[1] : Who.Short(Who.Program(id, p[p.Length - 1]), p[p.Length - 1]);
-                    return new Plan { Proc = proc != "" ? proc : "?", Key = "start:" + id, Name = p[p.Length - 1], Owns = h => Who.Owns(id, h), File = "shell:AppsFolder\\" + id, Shell = true, Reuse = any, AnyNew = true };
+                    return new Plan { Proc = proc != "" ? proc : "?", Key = "start:" + id, Name = p[p.Length - 1], Called = p[p.Length - 1], Exe = Who.Program(id, p[p.Length - 1]), Owns = h => Who.Owns(id, h), File = "shell:AppsFolder\\" + id, Shell = true, Reuse = any, AnyNew = true };
                 }
                 case "file": {
                     if (!File.Exists(s.Arg)) throw new FileNotFoundException("The file has moved or was deleted", s.Arg);
@@ -191,7 +212,7 @@ namespace OneTap {
                 }
                 default: {
                     string target = s.Arg.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? Shortcut.Target(s.Arg) : s.Arg;
-                    return new Plan { Proc = Path.GetFileNameWithoutExtension(target).ToLowerInvariant(), Key = s.Arg, File = s.Arg, Shell = true, Reuse = any, AnyNew = true };
+                    return new Plan { Proc = Path.GetFileNameWithoutExtension(target).ToLowerInvariant(), Key = s.Arg, Called = s.Label, Exe = target, File = s.Arg, Shell = true, Reuse = any, AnyNew = true };
                 }
             }
         }

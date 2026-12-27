@@ -33,6 +33,14 @@ namespace OneTap {
             int cut = id.IndexOf('!'); return cut > 0 && t == "" && string.Equals(Family(h), id.Substring(0, cut), StringComparison.OrdinalIgnoreCase);
         }
 
+        /// Clearly part of that app, though its program has another name: a launcher and what it launches. Never just "it appeared at the same moment".
+        public static bool Kin(IntPtr h, string name, string exe) {
+            bool Has(string s) => !string.IsNullOrEmpty(s) && name.Length > 2 && s.IndexOf(name, StringComparison.CurrentCultureIgnoreCase) >= 0;
+            if (string.IsNullOrEmpty(name)) return false; if (Has(Native.Title(h))) return true; string p = Native.PathOf(h); if (p == "") return false;
+            try { var i = System.Diagnostics.FileVersionInfo.GetVersionInfo(p); if (Has(i.ProductName) || Has(i.FileDescription)) return true; } catch (IOException) { }
+            string home = exe == null ? "" : Path.GetDirectoryName(exe) ?? ""; return home.Count(c => c == '\\') >= 2 && home.IndexOf(@"\Windows\", StringComparison.OrdinalIgnoreCase) < 0 && p.StartsWith(home + "\\", StringComparison.OrdinalIgnoreCase);
+        }
+
         /// The program behind an entry in the Start list, or null.
         public static string Program(string id, string name) {
             try {

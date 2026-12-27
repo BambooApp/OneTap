@@ -415,7 +415,7 @@ namespace OneTap {
             for (int i = 0; i < 4; i++) Land(i);
             if (bad.Count == 0) Say(engine.TooBig.Count == 0 ? "All set. Everything is in its place." : "All set. " + (cfg.Slots[engine.TooBig[0]].Kind == "spotify" ? "Spotify can't go smaller while it's open. Quit it and press again for your exact size." : cfg.Slots[engine.TooBig[0]].Label + " can't be that small, so it got a bit more room."));
             else {
-                Say((bad.Count == on.Count && on.Count > 1 ? "None of the apps opened. Try once more." : string.Join(" and ", bad.Select(i => cfg.Slots[i].Label)) + " didn't open. Tap the tile to pick something else."), true);
+                Say((bad.Count == on.Count && on.Count > 1 ? "None of the apps opened. Try once more." : string.Join(" and ", bad.Select(i => cfg.Slots[i].Label)) + " didn't show up. Open it yourself once, then press again."), true);
                 if (quiet) { w.Show(); w.Activate(); }
             }
         }

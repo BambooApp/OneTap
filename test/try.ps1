@@ -47,9 +47,19 @@ Get-Process OneTap | Stop-Process; $ProgressPreference='SilentlyContinue'
 try { Invoke-WebRequest 'https://claude.ai/api/desktop/win32/x64/msix/latest/redirect' -OutFile claude.msix -UseBasicParsing; "msix $((Get-Item claude.msix).Length)"; Add-AppxPackage claude.msix; "claude package $((Get-AppxPackage *Claude*).PackageFullName)" } catch { "claude: $_" }
 Start-Sleep 5; Get-Process claude -ErrorAction SilentlyContinue | Stop-Process -Force; "claude exe $(Test-Path $env:LOCALAPPDATA\AnthropicClaude\claude.exe)"; Get-StartApps | Where-Object { $_.Name -match 'Claude|Spotify|Chrome|Notepad' } | % { "$($_.Name) = $($_.AppID)" }
 
-$sh=(New-Object -ComObject WScript.Shell).CreateShortcut("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Pretend Chat.lnk"); $sh.TargetPath=$chrome; $sh.Arguments='--app=http://127.0.0.1:8123/chat.html'; $sh.Save(); Set-Content test\site\chat.html '<title>Pretend Chat</title><h1>chat</h1>'
-Start-Sleep 5; $id=(Get-StartApps | ? Name -eq 'Pretend Chat').AppID; "id $id"
-@('tray=1','reuse=1','music=0','at=0','apps=1',"app=start`t$id|chrome|Pretend Chat",'setup=Work','count=2','split=0.5|0.5|0.5',"slot0=start`t0`t$id|chrome|Pretend Chat","slot1=notepad`t0`t") | Set-Content $dir\settings.txt
-Start-Process $exe '--go'; Start-Sleep 22; State 'a site saved as an app, first'; Start-Process $exe; Start-Sleep 3; Tap 'Sunday' 'Set up my screen'; Start-Sleep 12; State 'again'; Get-Content $dir\settings.txt | Select-String learned
+# a see-through strip over the top of the screen that will not be moved, from another program, like the one on his PC
+Add-Type -OutputType WindowsApplication -OutputAssembly "$PWD\skydive.exe" -ReferencedAssemblies System.Windows.Forms,System.Drawing -TypeDefinition @"
+using System; using System.Drawing; using System.Windows.Forms; using System.Runtime.InteropServices;
+class S : Form { [STAThread] static void Main(){ Application.Run(new S()); }
+ S(){ Text="Listening"; FormBorderStyle=FormBorderStyle.None; ShowInTaskbar=true; TopMost=true; BackColor=Color.Magenta; TransparencyKey=Color.Magenta; StartPosition=FormStartPosition.Manual; Bounds=new Rectangle(0,-8,1024,232); }
+ protected override void WndProc(ref Message m){ if(m.Msg==0x46){ int f=Marshal.ReadInt32(m.LParam,IntPtr.Size*2+16); Marshal.WriteInt32(m.LParam,IntPtr.Size*2+16,f|3); } base.WndProc(ref m);} }
+"@
+$cid = (Get-StartApps | ? Name -eq 'Claude').AppID; function Go2($n,$slots) { Get-Process OneTap -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1; @('tray=1','reuse=1','music=0','at=0','apps=1',"app=start`t$cid|claude|Claude","learned=start:$cid`tskydive",'setup=Work',"count=$n",'split=0.5|0.5|0.5') + $slots | Set-Content $dir\settings.txt; Start-Process $exe }
+Start-Process .\skydive.exe; Start-Sleep 3; "strip running $((Get-Process skydive).Count)"
+Go2 2 @("slot0=chrome`t0`t","slot1=start`t0`t$cid|claude|Claude"); Start-Sleep 6; Tap 'Sunday' 'Set up my screen'; Start-Sleep 20; State 'A: app closed, strip on, two apps'; Shot 'A1'
+Combo 0x31; Start-Sleep 2; Tap 'Sunday' 'Set up my screen'; Start-Sleep 12; State 'B: again'; Get-Content $dir\settings.txt | Select-String '^(program|learned|split)'
+Go2 1 @("slot0=start`t0`t$cid|claude|Claude"); Start-Sleep 6; Tap 'Sunday' 'Set up my screen'; Start-Sleep 12; State 'C: one app'; Shot 'A2'
+# an app that shows nothing: Sunday must say so
+Get-Process claude | Stop-Process -Force; Go2 2 @("slot0=notepad`t0`t","slot1=app`t0`t$PWD\skydive.exe"); Start-Sleep 5; Tap 'Sunday' 'Set up my screen'; Start-Sleep 28; Combo 0x31; Start-Sleep 1; State 'D: only a strip to show'; Shot 'A3' 
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; "running $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null

@@ -69,13 +69,18 @@ namespace OneTap {
             } finally { CloseHandle(p); }
         }
 
+        /// Something drawn over the screen, not a window you work in: clicks fall through it, or it floats on top with no title bar and no edges to drag.
+        public static bool Overlay(IntPtr h) { int ex = GetWindowLongW(h, -20), st = GetWindowLongW(h, -16); return (ex & 0x20) != 0 || (ex & 0x08000000) != 0 || (ex & 8) != 0 && (st & 0x40000) == 0 && (st & 0xC00000) != 0xC00000; }
+        public static bool OnTop(IntPtr h) => (GetWindowLongW(h, -20) & 8) != 0;
+        public static bool Resizable(IntPtr h) => (GetWindowLongW(h, -16) & 0x40000) != 0;
+
         /// Real app windows, front-most first. Skips hidden, tool, owned and other-desktop windows.
         public static List<IntPtr> AppWindows(bool mine = false) {
             var list = new List<IntPtr>();
             uint me = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
             EnumWindows((h, _) => {
                 if (!IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero) return true;
-                if ((GetWindowLongW(h, -20) & 0x80) != 0) return true;
+                if ((GetWindowLongW(h, -20) & 0x80) != 0 || Overlay(h)) return true;
                 GetWindowThreadProcessId(h, out uint pid); if (pid == me && !mine) return true;
                 if (DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0) return true;
                 if (!IsIconic(h)) { GetWindowRect(h, out var r); if (r.W < 120 || r.H < 80) return true; }
