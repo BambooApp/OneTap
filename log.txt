@@ -1,0 +1,86 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261227003116
+Username: runnervm8z2it\runneradmin
+RunAs User: runnervm8z2it\runneradmin
+Configuration Name: 
+Machine: runnervm8z2it (Microsoft Windows NT 10.0.26100.0)
+Host Application: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -ExecutionPolicy Bypass -File test/try.ps1 keys
+Process ID: 10232
+PSVersion: 5.1.26100.34029
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.34029
+BuildVersion: 10.0.26100.34029
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+=== 0
+start 1: running 1, problem False
+msix 318793000
+claude package Claude_20.3155.1.0_x64__pzs8sxrjxfjjc
+claude exe False
+Claude = Claude_pzs8sxrjxfjjc!Claude
+Google Chrome = Chrome
+Notepad = {1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\notepad.exe
+strip running 1
+=== A: app closed, strip on, two apps
+  393752 skydive [0,-8 1024x232] Listening
+  66182 claude [415,0 616x727] Claude
+  131558 chrome [-7,0 516x727] Song One - Google Chrome
+  328030 OneTap [256,5 512x710] Sunday
+  458876 WindowsTerminal [-32000,-32000 160x28] C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent
+  65726 explorer [0,0 1024x768] Program Manager
+00:32:09.320 start, apps: 2, use what is open: True
+00:32:09.366 tile 1 start: opening new
+00:32:09.367 tile 0 chrome: using what is open
+00:32:09.435 tile 0: in place
+00:32:10.950 tile 1: in place
+00:32:12.056 tile 1 wants 602x720, asked for 512x720
+00:32:12.575 tile 0 wants 502x720, asked for 422x720
+=== B: again
+  393752 skydive [0,-8 1024x232] Listening
+  66182 claude [415,0 616x727] Claude
+  131558 chrome [-7,0 516x727] Song One - Google Chrome
+  328030 OneTap [256,5 512x710] Sunday
+  458876 WindowsTerminal [-32000,-32000 160x28] C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent
+  65726 explorer [0,0 1024x768] Program Manager
+00:32:32.374 start, apps: 2, use what is open: True
+00:32:32.385 tile 1 start: using what is open
+00:32:32.386 tile 0 chrome: using what is open
+00:32:32.447 tile 0: in place
+00:32:32.708 tile 1: in place
+00:32:33.362 tile 1 wants 602x720, asked for 512x720
+00:32:33.729 tile 0 wants 502x720, asked for 422x720
+
+split=0.5|0.5|0.5
+=== C: one app
+  393752 skydive [0,-8 1024x232] Listening
+  66182 claude [-7,0 1038x727] Claude
+  393726 OneTap [256,5 512x710] Sunday
+  131558 chrome [-7,0 516x727] Song One - Google Chrome
+  458876 WindowsTerminal [-32000,-32000 160x28] C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent
+  65726 explorer [0,0 1024x768] Program Manager
+00:32:52.410 start, apps: 1, use what is open: True
+00:32:52.447 tile 0 start: using what is open
+00:32:52.517 tile 0: in place
+=== D: only a strip to show
+  393562 OneTap [256,5 512x710] Sunday
+  131760 skydive [0,-8 1024x232] Listening
+  393752 skydive [0,-8 1024x232] Listening
+  197252 notepad [-7,0 526x727] Untitled - Notepad
+  131558 chrome [-7,0 516x727] Song One - Google Chrome
+  458876 WindowsTerminal [-32000,-32000 160x28] C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent
+  65726 explorer [0,0 1024x768] Program Manager
+00:33:11.438 start, apps: 2, use what is open: True
+00:33:11.467 tile 0 notepad: opening new
+00:33:11.468 tile 1 app: opening new
+00:33:11.654 tile 0: in place
+00:33:36.495 tile 1: failed
+00:33:36.853 not in place: 1
+running 1
+**********************
+Windows PowerShell transcript end
+End time: 20261227003341
+**********************
