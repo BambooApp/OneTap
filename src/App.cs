@@ -254,7 +254,7 @@ namespace OneTap {
             var row = F<StackPanel>("Setups"); row.Children.Clear(); F<TextBlock>("SetName").Text = cfg.Now.Name; void Shut() => Drop("SetDrop", "SetCard", false);
             Button Line(string text, string key, FrameworkElement end, Action go) {
                 var d = new DockPanel(); if (end != null) { DockPanel.SetDock(end, Dock.Right); d.Children.Add(end); } if (key != "") { var k = new TextBlock { Text = key, FontSize = 12.5, FontWeight = FontWeights.Normal, Foreground = B("#8A8A90"), VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(k, Dock.Right); d.Children.Add(k); }
-                d.Children.Add(new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis }); var b = new Button { Style = (Style)w.FindResource("Set"), Content = d, HorizontalContentAlignment = HorizontalAlignment.Stretch }; System.Windows.Automation.AutomationProperties.SetName(b, text); b.Click += (_, __) => { if (busy) return; Shut(); go(); }; row.Children.Add(b); return b;
+                d.Children.Add(new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }); var b = new Button { Style = (Style)w.FindResource("Set"), Content = d, HorizontalContentAlignment = HorizontalAlignment.Stretch }; System.Windows.Automation.AutomationProperties.SetName(b, text); b.Click += (_, __) => { if (busy) return; Shut(); go(); }; row.Children.Add(b); return b;
             }
             for (int i = 0; i < cfg.Setups.Count; i++) {
                 int n = i; bool here = i == cfg.At;
@@ -466,7 +466,7 @@ namespace OneTap {
                 var b = new Button { Style = (Style)w.FindResource("App"), Padding = new Thickness(5, 15, 5, 11), FontSize = 13.5, Content = new StackPanel { Children = { pic, new TextBlock { Text = text, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(2, 9, 2, 0) } } } };
                 System.Windows.Automation.AutomationProperties.SetName(b, text); if (on) { b.Tag = "on"; chosen = b; } b.Click += (_, __) => go(); g.Children.Add(b);
             }
-            foreach (var s in cfg.Apps) Add(Logo(s, 46), s.Kind == "claude" ? "Claude in browser" : s.Label, Alike(s, now), () => { int n = picking; ClosePicker(); PlaceApp(s, n); });
+            foreach (var s in cfg.Apps) Add(Logo(s, 46), s.Kind == "claude" ? "Claude web" : s.Label, Alike(s, now), () => { int n = picking; ClosePicker(); PlaceApp(s, n); });
             if ((now.Kind == "app" || now.Kind == "start") && chosen == null) Add(Logo(now, 46), now.Label, true, ClosePicker);
             Add(new Border { Width = 46, Height = 46, CornerRadius = new CornerRadius(14), Background = B("#34343A"), HorizontalAlignment = HorizontalAlignment.Center, Child = new System.Windows.Shapes.Path { Data = Geometry.Parse("M8,0 V16 M0,8 H16"), Stroke = Brushes.White, StrokeThickness = 2.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } }, "Another app", false, () => OpenEvery(picking));
             bool file = now.Kind == "file", web = now.Kind == "web"; if (file) chosen = F<Button>("UseFile"); F<Button>("UseFile").Tag = file ? "on" : null; F<TextBlock>("FileNow").Text = file ? System.IO.Path.GetFileName(now.Arg) : "A note, Word, PDF, anything";

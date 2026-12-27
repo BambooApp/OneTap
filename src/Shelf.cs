@@ -122,7 +122,7 @@ namespace OneTap {
             var list = F<WrapPanel>("EveryList"); list.Children.Clear(); waiting.Clear(); string q = F<TextBox>("Seek").Text.Trim();
             void Add(Slot s, string name) {
                 var pic = new ContentControl { Tag = s, Content = Logo(s, 48), Focusable = false, HorizontalAlignment = HorizontalAlignment.Center }; string key = Icons.Key(s); if (Icons.Of(key) == null) { if (!waiting.TryGetValue(key, out var l)) waiting[key] = l = new List<ContentControl>(); l.Add(pic); }
-                bool on = target < 0 && cfg.Apps.Any(a => Alike(a, s)); var b = new Button { Style = (Style)w.FindResource("App"), Width = 117, Padding = new Thickness(6, 16, 6, 12), FontSize = 13.5, ToolTip = s.Kind == "web" ? null : name, Tag = on ? "on" : null, Content = new StackPanel { Children = { pic, new TextBlock { Text = name, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 10, 0, 0) } } } };
+                bool on = target < 0 && cfg.Apps.Any(a => Alike(a, s)); var b = new Button { Style = (Style)w.FindResource("App"), Width = 112, Padding = new Thickness(6, 16, 6, 12), FontSize = 13.5, ToolTip = s.Kind == "web" ? null : name, Tag = on ? "on" : null, Content = new StackPanel { Children = { pic, new TextBlock { Text = name, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 10, 0, 0) } } } };
                 System.Windows.Automation.AutomationProperties.SetName(b, name); b.Click += (_, __) => { if (on) { var a = cfg.Apps.First(z => Alike(z, s)); Remove(a); FillEvery(); } else Chosen(Copy(s)); }; list.Children.Add(b);
             }
             if (Web(q) is Slot site) Add(site, "Add " + site.Label);
