@@ -47,12 +47,9 @@ Get-Process OneTap | Stop-Process; $ProgressPreference='SilentlyContinue'
 try { Invoke-WebRequest 'https://claude.ai/api/desktop/win32/x64/msix/latest/redirect' -OutFile claude.msix -UseBasicParsing; "msix $((Get-Item claude.msix).Length)"; Add-AppxPackage claude.msix; "claude package $((Get-AppxPackage *Claude*).PackageFullName)" } catch { "claude: $_" }
 Start-Sleep 5; Get-Process claude -ErrorAction SilentlyContinue | Stop-Process -Force; "claude exe $(Test-Path $env:LOCALAPPDATA\AnthropicClaude\claude.exe)"; Get-StartApps | Where-Object { $_.Name -match 'Claude|Spotify|Chrome|Notepad' } | % { "$($_.Name) = $($_.AppID)" }
 
-$pt = "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\mspaint.exe||Paint"
-$tail = @('apps=6',"app=claudeapp`t","app=claude`t","app=chrome`t","app=spotify`t","app=notepad`t","app=start`t$pt",'setup=Work','count=2','split=0.5|0.5|0.5',"slot0=start`t0`t$pt","slot1=notepad`t0`t",'setup=Study','count=4','split=0.5|0.5|0.5',"slot0=claudeapp`t0`t","slot1=web`t0`thttps://github.com/","slot2=none`t0`t","slot3=notepad`t0`t")
-@('tray=1','reuse=1','music=0','at=0') + $tail | Set-Content $dir\settings.txt; Start-Process $exe; Start-Sleep 9; Shot 'S1'
-Tap 'Sunday' 'Add an app'; Start-Sleep 9; Shot 'S9'; Key 0x1B; Start-Sleep 1
-$q = $A::RootElement.FindFirst($T::Children, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty,'Sunday'))); $r = $q.Current.BoundingRectangle; Mouse ($r.X+$r.Width*.17) ($r.Y+$r.Height*.1); Down; Up; Start-Sleep 1; Shot 'S5'; Tap 'Sunday' 'Study'; Start-Sleep 1; Shot 'S6'
-Tap 'Sunday' 'Settings'; Start-Sleep 1; Shot 'S7'; Key 0x1B; Start-Sleep 1; Tap 'Sunday' 'Claude app. Change'; Start-Sleep 1; Shot 'S8'; Key 0x1B; Start-Sleep 1
-Mouse ($r.X+$r.Width*.17) ($r.Y+$r.Height*.1); Down; Up; Start-Sleep 1; Tap 'Sunday' '+  New setup'; Start-Sleep 1; Shot 'S10'; Key 0x1B; Start-Sleep 7; Shot 'S11' 
+$sh=(New-Object -ComObject WScript.Shell).CreateShortcut("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Pretend Chat.lnk"); $sh.TargetPath=$chrome; $sh.Arguments='--app=http://127.0.0.1:8123/chat.html'; $sh.Save(); Set-Content test\site\chat.html '<title>Pretend Chat</title><h1>chat</h1>'
+Start-Sleep 5; $id=(Get-StartApps | ? Name -eq 'Pretend Chat').AppID; "id $id"
+@('tray=1','reuse=1','music=0','at=0','apps=1',"app=start`t$id|chrome|Pretend Chat",'setup=Work','count=2','split=0.5|0.5|0.5',"slot0=start`t0`t$id|chrome|Pretend Chat","slot1=notepad`t0`t") | Set-Content $dir\settings.txt
+Start-Process $exe '--go'; Start-Sleep 22; State 'a site saved as an app, first'; Start-Process $exe; Start-Sleep 3; Tap 'Sunday' 'Set up my screen'; Start-Sleep 12; State 'again'; Get-Content $dir\settings.txt | Select-String learned
 if (Test-Path $dir\last-problem.txt) { '--- problem'; Get-Content $dir\last-problem.txt }; "running $((Get-Process OneTap).Count)"; Stop-Process $srv.Id
 Stop-Transcript | Out-Null

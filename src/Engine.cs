@@ -13,7 +13,7 @@ using Microsoft.Win32;
 namespace OneTap {
     /// Opens the three apps and puts each one in its place.
     public class Engine {
-        class Plan { public string Proc; public string File, Args = ""; public bool Shell; public Func<IntPtr, bool> Reuse; public bool AnyNew, OnlyOne; public Func<IntPtr, bool> Named; public string Host, Key, Also; public Func<string, bool> Likely; public Func<IntPtr, bool> Owns; public bool Is(IntPtr h) { string p = Native.ProcOf(h); return p != "" && (p == Proc || p == Also) || Owns != null && Owns(h); } }
+        class Plan { public string Proc; public string File, Args = ""; public bool Shell; public Func<IntPtr, bool> Reuse; public bool AnyNew, OnlyOne; public Func<IntPtr, bool> Named; public string Host, Key, Also; public Func<string, bool> Likely; public Func<IntPtr, bool> Owns; public string Name; public bool Is(IntPtr h) { string p = Native.ProcOf(h); if (Name != null && Tabs.IsBrowser(h)) return Owns != null && Owns(h) || Native.Title(h).IndexOf(Name, StringComparison.CurrentCultureIgnoreCase) >= 0; /* a site saved as an app lives in the browser: only its own window counts */ return p != "" && (p == Proc || p == Also) || Owns != null && Owns(h); } }
 
         readonly HashSet<IntPtr> claimed = new HashSet<IntPtr>();
         readonly ConcurrentDictionary<string, object> locks = new ConcurrentDictionary<string, object>();
@@ -50,7 +50,7 @@ namespace OneTap {
                         bool sp = plans[i].Proc == "spotify"; if (sp && plans[i].File.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) plans[i].Args = Shrink.Args(rects[i]);
                         wins[i] = OpenNew(plans[i]); if (sp && wins[i] != IntPtr.Zero) Shrink.Started(wins[i]);
                     }
-                    if (wins[i] != IntPtr.Zero && plans[i].Key != null && Native.ProcOf(wins[i]) is string pr && pr != "" && pr != plans[i].Proc && pr != "explorer" && pr != "applicationframehost") lock (cfg.Learned) cfg.Learned[plans[i].Key] = pr;
+                    if (wins[i] != IntPtr.Zero && plans[i].Key != null && Native.ProcOf(wins[i]) is string pr && pr != "" && pr != plans[i].Proc && pr != "explorer" && pr != "applicationframehost" && !Tabs.IsBrowser(wins[i])) lock (cfg.Learned) cfg.Learned[plans[i].Key] = pr;
                     if (wins[i] != IntPtr.Zero) Undo.Moving(wins[i]);
                     ok = wins[i] != IntPtr.Zero && Place(wins[i], rects[i]);
                 } catch (Exception e) { Config.Log(e); }
@@ -178,7 +178,7 @@ namespace OneTap {
                 }
                 case "start": { // an app from the Start list: its id, its program, its name
                     var p = s.Arg.Split('|'); string id = p[0], proc = p.Length > 1 && p[1] != "" ? p[1] : Who.Short(Who.Program(id, p[p.Length - 1]), p[p.Length - 1]);
-                    return new Plan { Proc = proc != "" ? proc : "?", Key = "start:" + id, Owns = h => Who.Owns(id, h), File = "shell:AppsFolder\\" + id, Shell = true, Reuse = any, AnyNew = true };
+                    return new Plan { Proc = proc != "" ? proc : "?", Key = "start:" + id, Name = p[p.Length - 1], Owns = h => Who.Owns(id, h), File = "shell:AppsFolder\\" + id, Shell = true, Reuse = any, AnyNew = true };
                 }
                 case "file": {
                     if (!File.Exists(s.Arg)) throw new FileNotFoundException("The file has moved or was deleted", s.Arg);
