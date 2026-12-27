@@ -88,7 +88,7 @@ namespace OneTap {
 
             var failed = new List<int>();
             foreach (int i in on) {
-                if (Alive(wins[i]) && Good(Native.Visible(wins[i]), rects[i]) && Seen(wins[i], rects[i])) cfg.Slots[i].LastWindow = wins[i].ToInt64();
+                if (Alive(wins[i]) && There(wins[i], rects[i]) && Seen(wins[i], rects[i])) cfg.Slots[i].LastWindow = wins[i].ToInt64();
                 else { failed.Add(i); TooBig.Remove(i); }
             }
             if (failed.Count > 0) Config.Note("not in place: " + string.Join(", ", failed));
@@ -111,6 +111,8 @@ namespace OneTap {
             }
             return false;
         }
+        /// In its place, or, when two apps both need more room than there is, covering most of it.
+        static bool There(IntPtr h, RECT r) { var v = Native.Visible(h); if (Good(v, r)) return true; double w = Math.Min(v.R, r.R) - Math.Max(v.L, r.L), t = Math.Min(v.B, r.B) - Math.Max(v.T, r.T); return w > 0 && t > 0 && w * t >= .6 * r.W * r.H; }
         static bool Good(RECT is_, RECT want) => Math.Abs(is_.L - want.L) < 40 && Math.Abs(is_.T - want.T) < 40;
         static int Clamp(int v, int a, int b) => Math.Max(a, Math.Min(b, v));
         static bool Alive(IntPtr h) => h != IntPtr.Zero && Native.IsWindow(h);
