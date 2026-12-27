@@ -24,7 +24,7 @@ namespace OneTap {
         [DllImport("user32")] static extern bool EnumWindows(EnumWin f, IntPtr p);
         [DllImport("user32")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, EnumMon f, IntPtr p);
         [DllImport("user32", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfoW(IntPtr m, ref MONITORINFOEX i);
-        [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);
         [DllImport("user32")] public static extern bool IsWindow(IntPtr h);
         [DllImport("user32")] public static extern bool IsIconic(IntPtr h);
         [DllImport("user32")] public static extern bool IsZoomed(IntPtr h);
